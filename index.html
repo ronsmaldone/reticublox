@@ -30,6 +30,7 @@
           <button data-l="exact" class="on">Exact parts</button>
           <button data-l="simple">Simple</button>
         </div>
+        <button id="editBtn" class="ghost small" title="Add and remove blocks in the assembled model">✎ Edit blocks</button>
         <button id="styleBtn" class="ghost small" title="Colors, finish and block shapes">🎨 Style</button>
         <label class="inline" id="repsWrap">Size
           <select id="asmReps"><option value="1">1 cell</option><option value="2">2 cells</option><option value="3">3 cells</option><option value="4">4 cells</option></select>
@@ -41,7 +42,7 @@
           <button id="saveImg">Save image</button>
         </div>
       </div>
-      <div id="viewer"><aside id="stylePanel" class="stylepanel" aria-label="Style" hidden></aside></div>
+      <div id="viewer"><aside id="stylePanel" class="stylepanel" aria-label="Style" hidden></aside><div id="editBar" class="editbar" hidden></div></div>
       <div id="warnings" class="warnings"></div>
     </section>
 

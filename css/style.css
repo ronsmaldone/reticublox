@@ -148,6 +148,13 @@ label.inline input, label.inline select { width: auto; display: inline-block; ma
 .viewbar { flex-wrap: wrap; row-gap: 6px; }
 .viewbar .seg { margin: 0; }
 .viewbar .seg button { white-space: nowrap; }
+#editBtn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
+#editBtn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.editbar { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.editbar[hidden] { display: none; }
+.editbar .eb { display: inline-flex; gap: 6px; }
+.editbar button { font-size: 12px; padding: 4px 10px; }
 #styleBtn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
 #styleBtn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .stylepanel { position: absolute; top: 10px; right: 10px; z-index: 5; width: 270px; max-height: calc(100% - 20px); box-sizing: border-box; overflow-y: auto;

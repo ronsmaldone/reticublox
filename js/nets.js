@@ -446,72 +446,90 @@ function polar(deg) { const r = deg * Math.PI / 180; return clean([Math.cos(r), 
  * Build a finite patch of the net for the assembly preview.
  * Returns vertex instances (position + neighbour directions) and edges inside the patch.
  */
-export function buildPatch(an, reps) {
+/**
+ * The patch of blocks to show and build: the requested block of unit cells, with rings closed at the
+ * cell boundary and dangling nodes pruned. `edits` ({ add, del, cut }: added node keys, removed node
+ * keys, removed linker keys) are the user's changes on top. Keys are 'a,b,c,i' (cell offset + vertex).
+ */
+export function buildPatch(an, reps, edits = null) {
+  return patchFromKeys(an, baseKeys(an, reps), edits);
+}
+const pkey = (a, b, c, i) => `${a},${b},${c},${i}`;
+const nbrKeysOf = (an, k) => { const [a, b, c, i] = k.split(',').map(Number); return an.nbrs[i].map(n => pkey(a + n.off[0], b + n.off[1], c + n.off[2], n.j)); };
+/** Link key of two node keys (order-free). */
+export const linkKey = (k1, k2) => (k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
+function baseKeys(an, reps) {
   const R = an.dim === 2 ? [reps, reps, 1] : [reps, reps, reps];
-  const id = (a, b, c, i) => `${a},${b},${c},${i}`;
-  const mk = (a, b, c, i) => ({ pos: v3.add(an.cart[i], frac2cart(an.cell, [a, b, c])), i, type: an.net.verts[i].t, dirs: an.nbrs[i].map(n => v3.norm(n.vec)) });
-  const nbrKeys = k => { const [a, b, c, i] = k.split(',').map(Number); return an.nbrs[i].map(n => id(a + n.off[0], b + n.off[1], c + n.off[2], n.j)); };
+  const nbrKeys = k => nbrKeysOf(an, k);
   // core: the requested block of unit cells
-  const verts = new Map();
+  const verts = new Set();
   for (let a = 0; a < R[0]; a++) for (let b = 0; b < R[1]; b++) for (let c = 0; c < R[2]; c++)
-    an.cart.forEach((_, i) => verts.set(id(a, b, c, i), mk(a, b, c, i)));
+    an.cart.forEach((_, i) => verts.add(pkey(a, b, c, i)));
   // close rings that the cell boundary cuts: add outside vertices (one cell deep) bonded to ≥2 patch vertices
   const lo = an.dim === 2 ? [-1, -1, 0] : [-1, -1, -1], hi = an.dim === 2 ? [R[0], R[1], 0] : R;
   // (single pass against the core only, so dense nets don't snowball)
-  const core = new Set(verts.keys());
+  const core = new Set(verts);
   for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++)
     an.cart.forEach((_, i) => {
-      const k = id(a, b, c, i);
-      if (!core.has(k) && nbrKeys(k).filter(x => core.has(x)).length >= 2) verts.set(k, mk(a, b, c, i));
+      const k = pkey(a, b, c, i);
+      if (!core.has(k) && nbrKeys(k).filter(x => core.has(x)).length >= 2) verts.add(k);
     });
   // prune nodes that would hang by a single bond, then keep the largest connected piece
   for (let changed = true; changed;) {
     changed = false;
-    for (const k of [...verts.keys()]) if (nbrKeys(k).filter(x => verts.has(x)).length < 2 && verts.size > 2) { verts.delete(k); changed = true; }
+    for (const k of [...verts]) if (nbrKeys(k).filter(x => verts.has(x)).length < 2 && verts.size > 2) { verts.delete(k); changed = true; }
   }
-  {
-    const seen = new Set(); let bestComp = [];
-    for (const s of verts.keys()) {
-      if (seen.has(s)) continue;
-      const comp = [s]; seen.add(s);
-      for (let qi = 0; qi < comp.length; qi++) for (const x of nbrKeys(comp[qi])) if (verts.has(x) && !seen.has(x)) { seen.add(x); comp.push(x); }
-      if (comp.length > bestComp.length) bestComp = comp;
-    }
-    const keep = new Set(bestComp);
-    for (const k of [...verts.keys()]) if (!keep.has(k)) verts.delete(k);
+  const seen = new Set(); let best = [];
+  for (const s of verts) {
+    if (seen.has(s)) continue;
+    const comp = [s]; seen.add(s);
+    for (let qi = 0; qi < comp.length; qi++) for (const x of nbrKeys(comp[qi])) if (verts.has(x) && !seen.has(x)) { seen.add(x); comp.push(x); }
+    if (comp.length > best.length) best = comp;
   }
-  const keys = [...verts.keys()];
-  const index = new Map(keys.map((k, n) => [k, n]));
-  const all = keys.map(k => verts.get(k));
-  const edges = [];
-  const adj = all.map(() => []);
-  for (const [k, v] of verts) {
-    const [a, b, c] = k.split(',').map(Number);
-    for (const n of an.nbrs[v.i]) {
-      const k2 = id(a + n.off[0], b + n.off[1], c + n.off[2], n.j);
-      if (!verts.has(k2)) continue;
-      const ia = index.get(k), ib = index.get(k2);
-      adj[ia].push(ib);
-      if (k < k2) edges.push({ a: ia, b: ib });
-    }
-  }
-  // centre the patch
-  const ctr = v3.mul(all.reduce((s, v) => v3.add(s, v.pos), [0, 0, 0]), 1 / all.length);
-  for (const v of all) v.pos = v3.sub(v.pos, ctr);
-  // 2-color the finite patch (for magnet polarity when nodes connect directly)
+  return best;
+}
+/**
+ * Blocks from a set of node keys plus edits → { verts, edges, edgeKeys, bipartite, ghosts, ghostLinks }.
+ * Every pair of present neighbouring nodes is joined (a linker, or a direct bond) unless that link was
+ * removed. ghosts: open sites next to the model where a node can be added; ghostLinks: removed linkers
+ * between present nodes. Positions are centred on the unedited patch, so edits don't shift the view.
+ */
+export function patchFromKeys(an, base, edits = null) {
+  const add = new Set(edits?.add || []), del = new Set(edits?.del || []), cut = new Set(edits?.cut || []);
+  const nbrKeys = k => nbrKeysOf(an, k);
+  const posOf = k => { const [a, b, c, i] = k.split(',').map(Number); return v3.add(an.cart[i], frac2cart(an.cell, [a, b, c])); };
+  const all = [...base, ...[...add].filter(k => !base.includes(k))];
+  const allSet = new Set(all);
+  // 2-colour the base plus added nodes (magnet polarity when nodes bond directly); removals don't recolour
+  const color = new Map();
   let bipartite = true;
-  all.forEach(v => (v.color = -1));
-  for (let s = 0; s < all.length; s++) {
-    if (all[s].color !== -1) continue;
-    all[s].color = 0;
+  for (const s of all) {
+    if (color.has(s)) continue;
+    color.set(s, 0);
     const q = [s];
-    while (q.length) {
-      const u = q.shift();
-      for (const w of adj[u]) {
-        if (all[w].color === -1) { all[w].color = 1 - all[u].color; q.push(w); }
-        else if (all[w].color === all[u].color) bipartite = false;
-      }
+    for (let qi = 0; qi < q.length; qi++) for (const w of nbrKeys(q[qi])) {
+      if (!allSet.has(w)) continue;
+      if (!color.has(w)) { color.set(w, 1 - color.get(q[qi])); q.push(w); }
+      else if (color.get(w) === color.get(q[qi])) bipartite = false;
     }
   }
-  return { verts: all, edges: edges.map(e => [all[e.a].pos, all[e.b].pos, e.a, e.b]), bipartite };
+  const ctr = v3.mul(base.reduce((s, k) => v3.add(s, posOf(k)), [0, 0, 0]), 1 / (base.length || 1));
+  const keys = all.filter(k => !del.has(k));
+  const index = new Map(keys.map((k, n) => [k, n]));
+  const verts = keys.map(k => { const i = +k.split(',')[3]; return { key: k, pos: v3.sub(posOf(k), ctr), i, type: an.net.verts[i].t, dirs: an.nbrs[i].map(n => v3.norm(n.vec)), color: color.get(k) ?? 0 }; });
+  const edges = [], edgeKeys = [], ghostLinks = [], ghostSet = new Map();
+  for (const k of keys) for (const k2 of nbrKeys(k)) {
+    if (index.has(k2)) {
+      if (k >= k2) continue;
+      const lk = linkKey(k, k2), pa = verts[index.get(k)].pos, pb = verts[index.get(k2)].pos;
+      if (cut.has(lk)) ghostLinks.push({ key: lk, a: pa, b: pb });
+      else { edges.push([pa, pb, index.get(k), index.get(k2)]); edgeKeys.push(lk); }
+    } else if (!ghostSet.has(k2)) {
+      const i = +k2.split(',')[3];
+      ghostSet.set(k2, { key: k2, pos: v3.sub(posOf(k2), ctr), type: an.net.verts[i].t, links: [] });
+    }
+  }
+  // each open site shows the links it would bring along to the nodes already there
+  for (const g of ghostSet.values()) for (const k2 of nbrKeys(g.key)) if (index.has(k2)) g.links.push(verts[index.get(k2)].pos);
+  return { verts, edges, edgeKeys, bipartite, ghosts: [...ghostSet.values()], ghostLinks };
 }

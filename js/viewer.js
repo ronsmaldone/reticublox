@@ -30,12 +30,69 @@ export class Viewer {
     const d2 = new THREE.DirectionalLight(0xffffff, 0.6); d2.position.set(-2, 1, 1); this.scene.add(d2);
     this.content = new THREE.Group();
     this.scene.add(this.content);
+    this.ghosts = new THREE.Group(); // add-here markers while editing: not framed, not in saved images
+    this.scene.add(this.ghosts);
+    this.onPick = null; // (pick) => …  set while editing the assembled model
+    this.setupPicking();
     this.grid = null;
     this.setTheme();
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
     const loop = () => { this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
     loop();
+  }
+
+  /** Click (without dragging) a tagged mesh → onPick(tag); hovering highlights the whole block. */
+  setupPicking() {
+    const el = this.renderer.domElement, ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    const pickAt = e => {
+      const r = el.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, this.camera);
+      const hit = ray.intersectObjects([this.ghosts, this.content], true).find(h => h.object.userData.pick && h.object.visible);
+      if (hit) return hit.object.userData.pick;
+      // thin blocks (molecular models) are mostly gaps: take the nearest block centre within ~28 px
+      let best = null, bestD = 28;
+      for (const c of this.pickCentres || []) {
+        const v = new THREE.Vector3(...c.pos).project(this.camera);
+        if (v.z > 1) continue;
+        const d = Math.hypot((v.x - ndc.x) * r.width / 2, (v.y - ndc.y) * r.height / 2);
+        if (d < bestD) { bestD = d; best = c.pick; }
+      }
+      return best;
+    };
+    let down = null;
+    el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    el.addEventListener('pointerup', e => {
+      if (!this.onPick || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      const pick = pickAt(e);
+      if (pick) this.onPick(pick);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!this.onPick || e.buttons) return;
+      const pick = pickAt(e);
+      this.setHover(pick);
+      el.style.cursor = pick ? 'pointer' : '';
+    });
+    el.addEventListener('pointerleave', () => { this.setHover(null); el.style.cursor = ''; });
+  }
+  setHover(pick) {
+    const same = (a, b) => a && b && a.kind === b.kind && a.key === b.key;
+    if (same(pick, this.hover)) return;
+    const each = (p, f) => { if (p) for (const g of [this.content, this.ghosts]) g.traverse(o => { if (o.isMesh && same(o.userData.pick, p)) f(o); }); };
+    each(this.hover, o => { if (o.userData.baseMat) o.material = o.userData.baseMat; });
+    this.hoverMats ??= new Map();
+    each(pick, o => {
+      o.userData.baseMat = o.material;
+      if (!this.hoverMats.has(o.material)) {
+        const m = o.material.clone();
+        if (pick.kind === 'ghost' || pick.kind === 'ghostLink') m.opacity = 0.75;
+        else { m.emissive = new THREE.Color(0xff4d4d); m.emissiveIntensity = 0.45; }
+        this.hoverMats.set(o.material, m);
+      }
+      o.material = this.hoverMats.get(o.material);
+    });
+    this.hover = pick;
   }
 
   setTheme() {
@@ -53,8 +110,11 @@ export class Viewer {
   }
 
   clear() {
+    this.pickCentres = [];
     this.content.traverse(o => { o.geometry?.dispose(); });
     this.content.clear();
+    this.ghosts.clear();
+    this.hover = null;
     if (this.grid) { this.scene.remove(this.grid); this.grid = null; }
   }
 
@@ -105,6 +165,8 @@ export class Viewer {
     const seg = 24;
     const mats = {};
     const mat = c => (mats[c] ??= material(c, look.finish));
+    let tag = null; // the block being drawn (for picking while editing)
+    const put = mesh => { mesh.userData.pick = tag; this.content.add(mesh); };
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, seg, 1, true); // along y
     const sphere = new THREE.SphereGeometry(1, seg, seg / 2);
     const cone = new THREE.CylinderGeometry(1, P.rodRadius / P.flareR, 1, seg, 1, false); // top r=1 (flare), bottom r=rod/flare
@@ -115,9 +177,9 @@ export class Viewer {
       mesh.quaternion.setFromUnitVectors(Y, d);
       mesh.scale.set(rScale, len, rScale);
       mesh.position.set(...v3.add(from, v3.mul(dir, len / 2)));
-      this.content.add(mesh);
+      put(mesh);
     };
-    const ball = (m, at, r) => { const s = new THREE.Mesh(sphere, m); s.position.set(...at); s.scale.setScalar(r); this.content.add(s); };
+    const ball = (m, at, r) => { const s = new THREE.Mesh(sphere, m); s.position.set(...at); s.scale.setScalar(r); put(s); };
     const armMesh = (m, origin, dir, L, bulges, flip = false) => {
       const straight = Math.max(0.5, L - P.flareLength);
       place(unitCyl, m, origin, dir, straight, P.rodRadius);
@@ -163,7 +225,7 @@ export class Viewer {
       const mesh = new THREE.Mesh(geoms.get(positions), det < 0 ? mirrored(m) : m); // a mirror copy turns faces inside out
       mesh.matrixAutoUpdate = false;
       mesh.matrix.set(R[0][0], R[0][1], R[0][2], at[0], R[1][0], R[1][1], R[1][2], at[1], R[2][0], R[2][1], R[2][2], at[2], 0, 0, 0, 1);
-      this.content.add(mesh);
+      put(mesh);
     };
     const mirroredMats = new Map();
     const mirrored = m => { if (!mirroredMats.has(m)) { const c = m.clone(); c.side = THREE.BackSide; mirroredMats.set(m, c); } return mirroredMats.get(m); };
@@ -173,6 +235,8 @@ export class Viewer {
       if (!nl) continue;
       const pos = v3.mul(v.pos, E);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
+      tag = look.edit ? { kind: 'node', key: v.key } : null;
+      if (tag) this.pickCentres.push({ pick: tag, pos });
       if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { exact(nl.mesh, m, pos, Rx); continue; } }
       const R = nl.model && pose(nl.model, v.dirs);
       if (R) { drawModel(m, nl.model, pos, R); continue; }
@@ -182,7 +246,9 @@ export class Viewer {
     }
     if (look.linker) {
       const m = mat(look.linker.color);
-      for (const [p, q] of patch.edges) {
+      for (const [n, [p, q]] of patch.edges.entries()) {
+        tag = look.edit ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
+        if (tag) this.pickCentres.push({ pick: tag, pos: v3.mul(v3.add(p, q), E / 2) });
         const a = v3.mul(p, E), b = v3.mul(q, E);
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
@@ -195,6 +261,31 @@ export class Viewer {
         else ball(m, mid, P.rodRadius);
         armMesh(m, mid, d, half, look.linker.bulges);
         armMesh(m, mid, v3.mul(d, -1), half, look.linker.bulges);
+      }
+    }
+    tag = null;
+    // while editing: faint markers where a node can be added (with the links it brings) or a removed linker put back
+    if (look.edit) {
+      const gm = new THREE.MeshStandardMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.6 });
+      const ghost = (geom, at, scale, quat, pick) => {
+        const m = new THREE.Mesh(geom, gm); m.position.set(...at); m.scale.set(...scale); if (quat) m.quaternion.copy(quat);
+        m.userData.pick = pick; this.ghosts.add(m);
+      };
+      const rod = (a, b, r, pick) => {
+        const d = v3.sub(b, a), L = v3.len(d);
+        ghost(unitCyl, v3.add(a, v3.mul(d, 0.5)), [r, L, r], new THREE.Quaternion().setFromUnitVectors(Y, new THREE.Vector3(...v3.norm(d))), pick);
+      };
+      const gr = Math.max(P.rodRadius * 2.2, 5);
+      for (const g of patch.ghosts || []) {
+        const pick = { kind: 'ghost', key: g.key }, at = v3.mul(g.pos, E);
+        this.pickCentres.push({ pick, pos: at });
+        ghost(sphere, at, [gr, gr, gr], null, pick);
+        for (const l of g.links) rod(at, v3.mul(l, E), P.rodRadius * 0.7, pick);
+      }
+      for (const g of patch.ghostLinks || []) {
+        const pick = { kind: 'ghostLink', key: g.key };
+        rod(v3.mul(g.a, E), v3.mul(g.b, E), P.rodRadius * 1.2, pick);
+        this.pickCentres.push({ pick, pos: v3.mul(v3.add(g.a, g.b), E / 2) });
       }
     }
     const box = new THREE.Box3().setFromObject(this.content);
@@ -212,6 +303,7 @@ export class Viewer {
     const k = Math.min(scale, (r.capabilities.maxTextureSize || 8192) / Math.max(w, h), 8192 / Math.max(w, h));
     const bg = this.scene.background, pr = r.getPixelRatio();
     if (this.grid) this.grid.visible = false;
+    this.ghosts.visible = false;
     this.scene.background = null;
     r.setClearColor(0x000000, 0);
     r.setPixelRatio(k);
@@ -224,6 +316,7 @@ export class Viewer {
     const img = ctx.getImageData(0, 0, c.width, c.height);
     this.scene.background = bg;
     if (this.grid) this.grid.visible = true;
+    this.ghosts.visible = true;
     r.setPixelRatio(pr);
     r.setSize(w, h);
     r.render(this.scene, this.camera);

@@ -188,6 +188,15 @@ The Assembly preview closes rings that cross the cell boundary and removes nodes
 
 By default the preview shows the **exact parts**: each copy is the real printed mesh (flares, facets, bulges, magnet pockets), turned onto its place in the net, so you see the finished model before printing. Switch to **Simple** for a quick ball-and-rod sketch.
 
+**✎ Edit blocks** (in the Assembled model view) lets you change which blocks are in the model:
+
+- **Remove:** click a node or a linker. A node takes its linkers with it.
+- **Add:** faint blue spheres mark the open sites next to the model. Click one to add a node there; its complementary parts come with it automatically: the linkers to every neighbouring node already in the model (or, in a linker-free net, the direct bonds, with the node's magnets set to the opposite pole).
+- **Put a linker back:** a removed linker leaves a faint rod; click it.
+- **Undo** and **Reset** are on the bar at the bottom of the view; **Done** leaves edit mode.
+
+The bill of materials and magnet count follow your edits, and the edits are kept when you change block shapes or colors. Changing the model size (cells) starts again from the full patch. Saved images leave out the blue markers.
+
 **🎨 Style** (in the 3D view's toolbar) opens a panel you can keep open while you look at the model:
 
 - **Colors:** five presets (Default, Vivid, Pastel, Earth, Greyscale), and a color picker for each block in view. When nodes bond directly, the N-out and S-out copies have separate colors. **Reset to preset** clears your own picks.

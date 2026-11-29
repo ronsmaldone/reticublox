@@ -892,7 +892,10 @@ function assemble(netKey, mode, specs, crystalScale = null) {
     }
     nodes[label] = addPart(spec).id;
   }
+  const prev = state.asm;
   state.asm = { net: netKey, nodes, linker, reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
+  else undoStack = [];
   $('#asmReps').value = state.asm.reps;
   state.preview = null;
   state.view = 'assembly';
@@ -926,6 +929,8 @@ function drawView() {
   $('#repsWrap').style.display = state.view === 'assembly' ? '' : 'none';
   $('#asmLook').style.display = state.view === 'assembly' ? '' : 'none';
   $$('#asmLook button').forEach(b => b.classList.toggle('on', b.dataset.l === state.asmLook));
+  $('#editBtn').style.display = state.view === 'assembly' && state.asm ? '' : 'none';
+  if (state.view !== 'assembly') { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; }
   if (state.view === 'assembly') return showAssembly();
   if (state.preview) return showBlock(state.preview, null);
   const p = state.parts.find(p => p.id === state.selected);
@@ -1034,14 +1039,15 @@ function showAssembly() {
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
   const exactLook = p => state.asmLook === 'exact' ? { mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.dir) } : {};
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
-  const patch = buildPatch(an, a.reps || 2);
-  if (!Object.keys(nodeLook).length || !patch.edges.length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
-  const [, , ia, ib] = patch.edges[0];
+  const patch = buildPatch(an, a.reps || 2, a.edits);
+  if (!Object.keys(nodeLook).length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
   const linkLen = lp ? reach(lp.spec.arms[0]) + reach(lp.spec.arms[1]) : 0;
   // a crystal net is in Å, scaled as a whole; a library net has unit edges, scaled by the arm lengths
-  const E = an.crystal ? (a.k || 10) : (nodeLook[patch.verts[ia].type]?.arm ?? 0) + (nodeLook[patch.verts[ib].type]?.arm ?? 0) + linkLen;
+  const t0 = an.net.verts[0].t, t1 = an.net.verts[an.nbrs[0][0].j].t;
+  const E = an.crystal ? (a.k || 10) : (nodeLook[t0]?.arm ?? 0) + (nodeLook[t1]?.arm ?? 0) + linkLen;
+  viewer.onPick = state.editing ? editPick : null;
   viewer.showAssembly(patch, {
-    edge: E, nodeLook, dim: an.dim, direct: !lp,
+    edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
     linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null,
     finish: state.style.finish, keepView,
@@ -1063,13 +1069,67 @@ function showAssembly() {
     ${lp ? `<tr><td>${esc(lp.spec.name)}</td><td>${polTag('S')}</td><td>× ${patch.edges.length}</td></tr>` : ''}
     <tr><td>Magnets</td><td></td><td>× ${magnets}</td></tr></table>
     <div class="hint">${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : `Edge (centre–centre) ${fmt(E, 0)} mm.`} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}</div>`;
-  $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}`;
+  $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
+  renderEditBar(patch);
 }
 $('#asmLook').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.l === state.asmLook) return;
   state.asmLook = b.dataset.l; save(); refreshView();
 });
-$('#asmReps').addEventListener('change', e => { if (state.asm) { state.asm.reps = +e.target.value; save(); refreshView(); } });
+$('#asmReps').addEventListener('change', e => {
+  if (!state.asm) return;
+  if (editCount()) { pushUndo(); state.asm.edits = null; } // the edits belong to the old patch
+  state.asm.reps = +e.target.value; save(); refreshView();
+});
+
+// =====================================================================
+//  Editing the assembled model: remove blocks, add blocks at open sites
+// =====================================================================
+// Edits are kept on the assembly as node / link keys (see nets.js patchFromKeys): add = nodes added,
+// del = nodes removed, cut = linkers removed. Adding a node brings its links to every neighbour already
+// in the model (its complementary linkers, or the direct bonds of a linker-free net).
+const edits = () => (state.asm.edits ??= { add: [], del: [], cut: [] });
+const editCount = () => { const e = state.asm?.edits; return e ? e.add.length + e.del.length + e.cut.length : 0; };
+let undoStack = [];
+const pushUndo = () => { undoStack.push(JSON.stringify(state.asm.edits || null)); if (undoStack.length > 100) undoStack.shift(); };
+const without = (list, x) => list.filter(y => y !== x);
+function editPick(pick) {
+  if (!state.asm) return;
+  pushUndo();
+  const e = edits(), k = pick.key;
+  switch (pick.kind) {
+    case 'node': // remove a node (its linkers go with it)
+      if (e.add.includes(k)) e.add = without(e.add, k); else e.del.push(k);
+      break;
+    case 'link': e.cut.push(k); break; // remove one linker
+    case 'ghost': // add a node, with its linkers to the nodes already there
+      if (e.del.includes(k)) e.del = without(e.del, k); else e.add.push(k);
+      e.cut = e.cut.filter(c => !c.split('|').includes(k));
+      break;
+    case 'ghostLink': e.cut = without(e.cut, k); break; // put a removed linker back
+  }
+  save(); redrawKeep();
+}
+function redrawKeep() { keepView = true; try { refreshView(); } finally { keepView = false; } }
+function renderEditBar(patch) {
+  const bar = $('#editBar');
+  const on = state.view === 'assembly' && state.asm && state.editing;
+  bar.hidden = !on;
+  $('#editBtn').classList.toggle('on', !!state.editing);
+  if (!on) return;
+  const lk = !!state.asm.linker, n = editCount();
+  bar.innerHTML = `<span>${lk ? 'Click a node or linker to remove it. Click a faint blue site to add a node there; its linkers come with it.'
+    : 'Click a node to remove it. Click a faint blue site to add a node there.'} ${patch.ghostLinks.length ? 'Faint rods are removed linkers: click to put one back.' : ''}</span>
+    <span class="eb"><button class="ghost small" data-eb="undo" ${undoStack.length ? '' : 'disabled'}>Undo</button><button class="ghost small" data-eb="reset" ${n ? '' : 'disabled'}>Reset</button><button class="small" data-eb="done">Done</button></span>`;
+}
+$('#editBtn').addEventListener('click', () => { state.editing = !state.editing; if (state.editing) state.view = 'assembly'; renderParts(); redrawKeep(); });
+$('#editBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-eb]'); if (!b || b.disabled) return;
+  if (b.dataset.eb === 'done') state.editing = false;
+  if (b.dataset.eb === 'undo' && undoStack.length) state.asm.edits = JSON.parse(undoStack.pop());
+  if (b.dataset.eb === 'reset') { pushUndo(); state.asm.edits = null; }
+  save(); redrawKeep();
+});
 
 function assemblyGuide() {
   const P = state.P;
