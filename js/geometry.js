@@ -189,22 +189,124 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   let s2 = solid.subtract(pocketU);
   solid.delete(); pocketU.delete(); solid = s2;
   if (inPlace) return solid;
+  const place = printPlacement(spec, solid);
+  s2 = place(solid);
+  solid.delete();
+  return s2;
+}
 
+/**
+ * How a block is turned for printing, as a function that places any solid in the block's frame the
+ * same way (so the colour bodies of a multicolour print line up with the whole block).
+ */
+function printPlacement(spec, solid) {
+  const steps = [];
   // linkers stand on one magnet end (first arm up)
   if (roundLinker(spec)) {
     const z = v3.norm(spec.arms[0].dir), h = Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const x = v3.norm(v3.cross(h, z)), y = v3.cross(z, x);
-    s2 = solid.transform([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1]); // inverse of alignZ
-    solid.delete(); solid = s2;
+    steps.push(m => m.transform([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1])); // inverse of alignZ
   }
   // flat molecules lie on the plate with their fittings level or tilted up (no flat cut)
-  if (layFlat(spec)?.flip) { s2 = solid.rotate([180, 0, 0]); solid.delete(); solid = s2; }
-  // sit on the build plate
-  const bb = solid.boundingBox();
-  s2 = solid.translate([0, 0, -bb.min[2]]);
-  solid.delete();
-  return s2;
+  if (layFlat(spec)?.flip) steps.push(m => m.rotate([180, 0, 0]));
+  const turn = m => steps.reduce((acc, f) => { const n = f(acc); if (acc !== m) acc.delete(); return n; }, m);
+  const probe = turn(solid);
+  const dz = -probe.boundingBox().min[2]; // sit on the build plate
+  if (probe !== solid) probe.delete();
+  return m => { const t = turn(m), out = t.translate([0, 0, dz]); if (t !== m) t.delete(); return out; };
 }
+
+/** Default print colours by element (Jmol/CPK-like), and for the magnet fittings. */
+export const ELEMENT_COLORS = {
+  C: '#3a3d42', N: '#3050f8', O: '#e02020', S: '#e6c229', B: '#f4a3a3', P: '#ff8000', Si: '#c8a878',
+  F: '#7fd03a', Cl: '#1fc01f', Br: '#a62929', I: '#940094', Se: '#ffa100',
+  Zn: '#7d80b0', Cu: '#c88033', Zr: '#3fb5b5', Hf: '#4dc2ff', Fe: '#e06633', Co: '#f090a0', Ni: '#50d050',
+  Mn: '#9c7ac7', Mg: '#8aff00', Al: '#bfa6a6', Ti: '#bfc2c7', Cr: '#8a99c7', V: '#a6a6ab', Cd: '#ffd98f',
+  K: '#8f40d4', Na: '#ab5cf2', Li: '#cc80ff', Ca: '#3dff00', Sr: '#00ff00', Ba: '#00c900', In: '#a67573',
+  Ga: '#c28f8f', Ag: '#c0c0c0', Au: '#ffd123', Pt: '#d0d0e0', Pd: '#006985', Ru: '#248f8f', Rh: '#0a7d8c',
+  Ce: '#ffffc7', La: '#70d4ff', Eu: '#61ffc7', Tb: '#30ffc7', Gd: '#45ffc7', Y: '#94ffff', U: '#008fff',
+};
+export const FITTING_COLOR = '#c8ccd2';
+export const elementColor = el => ELEMENT_COLORS[el] || '#ff1493';
+
+/**
+ * A molecular-model block split for multicolour printing: one body per colour.
+ * colorOf(key) gives the colour of an element symbol or of 'fittings' (the magnet rods and flares).
+ * Atoms and bonds are divided between atoms by power-diagram planes (each bond splits where its two
+ * atom spheres meet); the fittings outside the atom spheres are a body of their own. Bodies with the
+ * same colour are merged. Returns [{ color, keys: [element…], solid }] in the print frame (or the
+ * block's own frame with inPlace), together exactly the block's solid.
+ */
+export function buildColorBodies(spec, P, colorOf, { inPlace = false } = {}) {
+  if (!spec.model) return null;
+  const { Manifold } = wasm;
+  const seg = P.segments, flareR = effectiveFlareRadius(P);
+  const whole = buildSolid(spec, P, { inPlace: true });
+  const { atoms, bonds } = spec.model;
+  const rad = atoms.map(a => Math.max(atomRadius(a.el, P), P.rodRadius));
+  const aseg = Math.max(24, Math.round(seg * 0.75));
+  // atoms and bonds, built exactly as in the block; whatever else the block has is the magnet fittings
+  const molParts = atoms.map((a, i) => Manifold.sphere(rad[i], aseg).translate(a.p));
+  for (const [i, j] of bonds) {
+    const d = v3.sub(atoms[j].p, atoms[i].p);
+    molParts.push(Manifold.cylinder(v3.len(d), P.rodRadius, P.rodRadius, aseg).transform(alignZ(d, atoms[i].p)));
+  }
+  const molRegion = Manifold.union(molParts); molParts.forEach(m => m.delete());
+  // shared surfaces leave zero-volume slivers: keep only real pieces (> 1 mm³)
+  const clean = m => {
+    const pieces = m.decompose(), keep = pieces.filter(x => x.volume() > 1);
+    const out = keep.length ? Manifold.compose(keep) : Manifold.compose([]);
+    pieces.forEach(x => x.delete()); m.delete();
+    return out;
+  };
+  const atomBody = clean(whole.intersect(molRegion)), fitBody = clean(whole.subtract(molRegion));
+  molRegion.delete();
+  // power cells of the atoms, grouped by colour
+  const bb = whole.boundingBox(), pad = 20;
+  const box = Manifold.cube([bb.max[0] - bb.min[0] + 2 * pad, bb.max[1] - bb.min[1] + 2 * pad, bb.max[2] - bb.min[2] + 2 * pad]).translate([bb.min[0] - pad, bb.min[1] - pad, bb.min[2] - pad]);
+  const maxBond = Math.max(1, ...bonds.map(([i, j]) => v3.len(v3.sub(atoms[i].p, atoms[j].p))));
+  const reach = 2 * (Math.max(...rad) + maxBond);
+  const byColor = new Map();
+  atoms.forEach((a, i) => {
+    let cell = box;
+    atoms.forEach((b, j) => {
+      if (i === j) return;
+      const d = v3.sub(b.p, a.p), L = v3.len(d);
+      if (L > reach || L < 1e-6) return;
+      const n = v3.mul(d, 1 / L), t = (L * L + rad[i] * rad[i] - rad[j] * rad[j]) / (2 * L);
+      const c2 = cell.trimByPlane(v3.mul(n, -1), -(v3.dot(n, a.p) + t)); // keep the side nearer atom i
+      if (cell !== box) cell.delete();
+      cell = c2;
+    });
+    const col = colorOf(a.el);
+    if (!byColor.has(col)) byColor.set(col, { color: col, keys: [], cells: [] });
+    const g = byColor.get(col);
+    if (!g.keys.includes(a.el)) g.keys.push(a.el);
+    g.cells.push(cell === box ? box.translate([0, 0, 0]) : cell);
+  });
+  box.delete();
+  const out = [];
+  for (const g of byColor.values()) {
+    const region = Manifold.union(g.cells); g.cells.forEach(m => m.delete());
+    const body = clean(atomBody.intersect(region)); region.delete();
+    if (body.isEmpty()) { body.delete(); continue; }
+    out.push({ color: g.color, keys: g.keys, solid: body });
+  }
+  atomBody.delete();
+  const fc = colorOf('fittings');
+  if (!fitBody.isEmpty()) {
+    const same = out.find(o => o.color === fc);
+    if (same) { const u = same.solid.add(fitBody); same.solid.delete(); fitBody.delete(); same.solid = u; same.keys.push('fittings'); }
+    else out.push({ color: fc, keys: ['fittings'], solid: fitBody });
+  } else fitBody.delete();
+  if (!inPlace) {
+    const place = printPlacement(spec, whole);
+    for (const o of out) { const s = place(o.solid); o.solid.delete(); o.solid = s; }
+  }
+  whole.delete();
+  return out;
+}
+
 
 /** Manifold -> flat triangle arrays usable by three.js and the STL writer. */
 export function solidToMesh(solid) {

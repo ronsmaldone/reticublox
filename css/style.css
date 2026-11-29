@@ -171,6 +171,7 @@ label.inline input, label.inline select { width: auto; display: inline-block; ma
 .stylepanel .crow { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
 .stylepanel .crow input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; flex: none; cursor: pointer; }
 .stylepanel .crow span { font-size: 12px; line-height: 1.3; }
+.stylepanel .crow input[type=checkbox] { width: auto; margin: 0 4px 0 0; flex: none; }
 .stylepanel .srow { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; }
 .stylepanel .seg { margin: 2px 0; }
 .stylepanel .hint { font-size: 11.5px; }

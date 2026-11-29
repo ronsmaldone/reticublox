@@ -66,6 +66,16 @@ Each generic card in **Build from scratch** has a **Style** choice:
 
 No block has a flat side: every piece is round all over. Linkers print standing on one magnet end. Planar nodes and flat molecular models print lying flat on their round underside (use a brim). Sphere nodes and 3D pieces print with tree supports.
 
+## Multicolor printing (blocks with atoms)
+
+Blocks made of atoms (molecular models, model-style SBUs and every block from a CIF) can be printed in several colors, like a ball-and-stick model:
+
+- **3MF** in the parts list downloads a multicolor print: one object made of one part per color. PrusaSlicer, Bambu Studio and OrcaSlicer load it as a single multi-part object, and you choose a filament for each part.
+- **How it is split:** each atom is its own color, and each bond is split where its two atom spheres meet (half and half). The magnet fittings (rods and flares) are a part of their own, light gray by default.
+- **Colors:** open **🎨 Style** → *Atoms · multicolor printing*. Elements start in the usual CPK-style colors (C dark gray, N blue, O red, metals by element). Give two elements the same color to print them with one filament; the panel shows how many filament colors the block needs.
+- **Preview:** *Color atoms by element* shows the block, and the exact-parts assembly, in these colors.
+- **Download all (ZIP)** also contains each atom block's 3MF, and one STL per color in a `_colors` folder. The STLs line up, for slicers that merge separate files into one multicolor object.
+
 ## How molecules become blocks
 - **Arm length** is the distance from the core centre to the point of extension, plus an *extension*. The extension is half of the bond made on assembly; for example, 0.64 Å for an imine. Scale is set in mm per Å (default 6).
 - **Bulges**: a ring whose centre lies on an arm becomes a sphere at that position. A ring at the centre becomes the hub.
@@ -221,6 +231,7 @@ The colors and finish are remembered, and saved images use them.
 - `desktop/`: the Mac app (Electron shell, icon, build script)
 - `js/rot.js`: rotation helpers (matching a set of arm directions to a site in the net)
 - `js/viewer.js`: three.js viewer for single blocks and the assembled patch
+- `js/threemf.js`: 3MF writer for multicolor prints (one multi-part object)
 - `js/imageExport.js`: PNG, TIFF, GIF and PDF writers for **Save image** (transparent background)
 - `js/main.js`: the four-step builder, parts list, assembly preview and export
 

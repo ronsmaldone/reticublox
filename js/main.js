@@ -5,8 +5,9 @@
 import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from './nets.js';
 import {
   initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
-  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius,
+  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius, buildColorBodies, elementColor, FITTING_COLOR,
 } from './geometry.js';
+import { write3MF } from './threemf.js';
 import {
   initRDKit, GROUPS, PRESET_LIST, SBUS, sbuCN, parseMolecule, findConnections, autoDetectGroup,
   moleculeToBlock, chemBlockToSpec, sbuToSpec, sbuModelSpec, moleculeModelSpec, prepare3D, moleculeFromGraph,
@@ -51,7 +52,7 @@ const state = {
   cif: store.get('cif', null),               // { name, fw, scale, sel }
   cifError: '',
   asmLook: store.get('asmLook', 'exact'),
-  style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
+  style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', byElement: true, elementColors: {}, ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
 const W = state.wiz;
 let nextId = Math.max(0, ...state.parts.map(p => p.id)) + 1;
@@ -916,7 +917,9 @@ function showBlock(spec, key) {
   if (!spec) { viewer.clear(); $('#viewInfo').textContent = ''; setWarnings([]); return; }
   try {
     const m = meshFor(spec, key);
-    viewer.showMesh(m.positions, hexNum(colorOf(colorKeyFor(spec, key))), { finish: state.style.finish, keepView });
+    const bodies = spec.model && state.style.byElement ? colorBodiesFor(spec, key) : null;
+    if (bodies) viewer.showMeshes(bodies.map(b => ({ positions: b.positions, color: hexNum(b.color) })), { finish: state.style.finish, keepView });
+    else viewer.showMesh(m.positions, hexNum(colorOf(colorKeyFor(spec, key))), { finish: state.style.finish, keepView });
     const b = m.bbox; const sz = [0, 1, 2].map(i => b.max[i] - b.min[i]);
     $('#viewInfo').textContent = `${spec.name} — ${fmt(sz[0], 0)} × ${fmt(sz[1], 0)} × ${fmt(sz[2], 0)} mm · ${spec.arms.length} magnets · ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`;
     setWarnings([...(spec.notes || []), ...checkSpec(spec, state.P)]);
@@ -953,7 +956,7 @@ function renderParts() {
     return `<li data-id="${p.id}" class="${p.id === state.selected && state.view === 'block' && !state.preview ? 'sel' : ''}">
       <span class="pname" title="${esc(s.name)}">${esc(s.name)}</span>
       <span class="pmeta">${g} · ${describeArms(s)} · ${polTag(s.polarity)}</span>
-      <span class="pact"><button data-act="stl" title="Download STL">STL</button><button data-act="del" title="Remove">✕</button></span>
+      <span class="pact">${s.model ? '<button data-act="3mf" title="Multicolor print: one part per color (3MF for PrusaSlicer, Bambu Studio, OrcaSlicer)">3MF</button>' : ''}<button data-act="stl" title="Download STL">STL</button><button data-act="del" title="Remove">✕</button></span>
     </li>`;
   }).join('');
 }
@@ -966,6 +969,7 @@ $('#partsList').addEventListener('click', e => {
     save(); renderParts(); refreshView(); return;
   }
   if (act === 'stl') return downloadSTL(part);
+  if (act === '3mf') return download3MF(part);
   state.selected = id; state.preview = null; state.view = 'block';
   renderParts(); refreshView();
 });
@@ -996,12 +1000,47 @@ $('#saveImg').addEventListener('click', async () => {
     status(`Saved ${img.width} × ${img.height} ${fmt.toUpperCase()}`);
   } catch (e) { status('Image failed: ' + e.message); }
 });
+// ---------------- multicolour printing (blocks made of atoms) ----------------
+const elColorOf = key => state.style.elementColors[key] || (key === 'fittings' ? FITTING_COLOR : elementColor(key));
+const bodyName = b => b.keys.map(k => (k === 'fittings' ? 'magnet fittings' : k)).join(', ');
+const colorBodyCache = new Map();
+/** A molecular-model block split into one body per print colour: [{ color, keys, positions, mesh }]. */
+function colorBodiesFor(spec, key, inPlace = false) {
+  if (!spec.model) return null;
+  const els = [...new Set(spec.model.atoms.map(a => a.el)), 'fittings'];
+  const ck = `${key}|${inPlace}|${JSON.stringify(state.P)}|${els.map(elColorOf).join()}`;
+  if (key && colorBodyCache.has(ck)) return colorBodyCache.get(ck);
+  const out = buildColorBodies(spec, state.P, elColorOf, { inPlace }).map(b => {
+    const r = { color: b.color, keys: b.keys, positions: solidToMesh(b.solid).positions, mesh: b.solid.getMesh() };
+    b.solid.delete();
+    return r;
+  });
+  if (key) colorBodyCache.set(ck, out);
+  return out;
+}
+async function multicolor3MF(part) {
+  const bodies = colorBodiesFor(part.spec, 'part' + part.id);
+  return write3MF(part.spec.name, bodies.map(b => ({ name: bodyName(b), color: b.color, mesh: b.mesh })));
+}
+async function download3MF(part) {
+  status('Splitting by element…');
+  await new Promise(r => setTimeout(r, 30));
+  try { downloadBlob(await multicolor3MF(part), fileName(part).replace(/\.stl$/, '_multicolor.3mf')); status('Ready'); }
+  catch (e) { console.error(e); status('3MF failed: ' + e.message); }
+}
 const downloadSTL = part => downloadBlob(new Blob([stlBuffer(part)], { type: 'model/stl' }), fileName(part));
 $('#dlAll').addEventListener('click', async () => {
   if (!state.parts.length) return;
   status('Building STL files…');
   const zip = new JSZip();
-  for (const p of state.parts) zip.file(fileName(p), stlBuffer(p));
+  for (const p of state.parts) {
+    zip.file(fileName(p), stlBuffer(p));
+    if (p.spec.model) { // multicolour print: a 3MF, and one STL per colour (they line up) for other slicers
+      const base = fileName(p).replace(/\.stl$/, '');
+      zip.file(`${base}_multicolor.3mf`, await multicolor3MF(p));
+      for (const b of colorBodiesFor(p.spec, 'part' + p.id)) zip.file(`${base}_colors/${safeName(bodyName(b))}.stl`, meshToSTL(b.positions, `${p.spec.name} ${bodyName(b)}`));
+    }
+  }
   zip.file('ASSEMBLY_GUIDE.txt', assemblyGuide());
   downloadBlob(await zip.generateAsync({ type: 'blob' }), 'reticublox_parts.zip');
   status('Ready');
@@ -1037,7 +1076,10 @@ function showAssembly() {
   }
   const lp = part(a.linker);
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
-  const exactLook = p => state.asmLook === 'exact' ? { mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.dir) } : {};
+  const exactLook = p => state.asmLook === 'exact' ? {
+    mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.dir),
+    bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.positions, color: hexNum(b.color) })) : null,
+  } : {};
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
   const patch = buildPatch(an, a.reps || 2, a.edits);
   if (!Object.keys(nodeLook).length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
@@ -1234,11 +1276,32 @@ function renderStylePanel() {
     <div class="palettes">${Object.entries(PALETTES).map(([k, p]) => `<button data-sa="palette" data-v="${k}" class="${state.style.palette === k ? 'on' : ''}" title="${p.label}"><span class="sw">${swatch(p)}</span>${p.label}</button>`).join('')}</div>
     ${rows.length ? rows.map(r => `<label class="crow"><input type="color" data-key="${r.key}" value="${colorOf(r.key)}"><span>${esc(r.name)}</span></label>`).join('') : '<p class="hint">Nothing to color yet.</p>'}
     ${Object.keys(state.style.colors).length ? '<button class="ghost small" data-sa="resetcol">Reset to preset</button>' : ''}
+    ${atomSection()}
     <h4>Finish</h4>
     <div class="seg small">${Object.entries(FINISHES).map(([k, f]) => `<button data-sa="finish" data-v="${k}" class="${state.style.finish === k ? 'on' : ''}">${f.label}</button>`).join('')}</div>
     <h4>Block shapes</h4>
     ${shapeRows()}
     <p class="hint">Changing a shape rebuilds the parts to print. Saved images use these colors and finish, on a transparent background.</p>`;
+}
+/** Elements of the molecular-model blocks in view (for the multicolour section). */
+function elementsInView() {
+  const specs = state.view === 'assembly' && state.asm
+    ? [...Object.values(state.asm.nodes || {}), state.asm.linker].map(id => state.parts.find(p => p.id === id)?.spec)
+    : [state.preview || state.parts.find(p => p.id === state.selected)?.spec];
+  const els = new Set();
+  for (const s of specs) for (const a of s?.model?.atoms || []) els.add(a.el);
+  return [...els].sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : a.localeCompare(b)));
+}
+function atomSection() {
+  const els = elementsInView();
+  if (!els.length) return '';
+  const keys = [...els, 'fittings'];
+  const n = new Set(keys.map(elColorOf)).size;
+  return `<h4>Atoms · multicolor printing</h4>
+    <label class="crow"><input type="checkbox" data-sa="byel" ${state.style.byElement ? 'checked' : ''}><span>Color atoms by element</span></label>
+    ${keys.map(k => `<label class="crow"><input type="color" data-el="${k}" value="${elColorOf(k)}"><span>${k === 'fittings' ? 'Magnet fittings' : k}</span></label>`).join('')}
+    ${Object.keys(state.style.elementColors).length ? '<button class="ghost small" data-sa="resetel">Reset element colors</button>' : ''}
+    <p class="hint">${n} filament color${n === 1 ? '' : 's'}. <b>3MF</b> in the parts list gives a multicolor print: one part per color, for PrusaSlicer, Bambu Studio or OrcaSlicer. Give elements the same color to print them with one filament.</p>`;
 }
 function restyleShape(key, v) {
   const s = slot(key), g = s.generic;
@@ -1264,6 +1327,8 @@ $('#stylePanel').addEventListener('click', e => {
     case 'palette': state.style.palette = v; state.style.colors = {}; break;
     case 'resetcol': state.style.colors = {}; break;
     case 'finish': state.style.finish = v; break;
+    case 'byel': state.style.byElement = b.checked; break;
+    case 'resetel': state.style.elementColors = {}; break;
     case 'shape': restyleShape(b.dataset.k, v); return;
     default: return;
   }
@@ -1271,12 +1336,18 @@ $('#stylePanel').addEventListener('click', e => {
 });
 let colorFrame = 0;
 $('#stylePanel').addEventListener('input', e => {
+  if (e.target.dataset.el) { // element colours re-split the block: wait for the picker to close (change)
+    return;
+  }
   const key = e.target.dataset.key; if (!key) return;
   state.style.colors[key] = e.target.value;
   cancelAnimationFrame(colorFrame);
   colorFrame = requestAnimationFrame(() => { keepView = true; try { drawView(); } finally { keepView = false; } }); // the panel stays put while the picker is open
 });
-$('#stylePanel').addEventListener('change', e => { if (e.target.dataset.key) { save(); renderStylePanel(); } });
+$('#stylePanel').addEventListener('change', e => {
+  if (e.target.dataset.el) { state.style.elementColors[e.target.dataset.el] = e.target.value; save(); redrawKeep(); return; }
+  if (e.target.dataset.key) { save(); renderStylePanel(); }
+});
 
 $('#viewMode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;

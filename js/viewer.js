@@ -139,15 +139,17 @@ export class Viewer {
   }
 
   /** Show the exact printable mesh (flat triangle array, mm). */
-  showMesh(positions, color = 0x3d4b5c, { finish = 'satin', keepView = false } = {}) {
+  showMesh(positions, color = 0x3d4b5c, opts = {}) { this.showMeshes([{ positions, color }], opts); }
+  /** Several bodies of one block, each in its own colour (a multicolour print). */
+  showMeshes(list, { finish = 'satin', keepView = false } = {}) {
     this.clear();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, material(color, finish));
-    this.content.add(m);
-    g.computeBoundingBox();
-    const box = g.boundingBox;
+    for (const { positions, color } of list) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      g.computeVertexNormals();
+      this.content.add(new THREE.Mesh(g, material(color, finish)));
+    }
+    const box = new THREE.Box3().setFromObject(this.content);
     this.addGrid(Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 1.6, 0);
     this.frame(box, keepView);
   }
@@ -237,7 +239,7 @@ export class Viewer {
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
-      if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { exact(nl.mesh, m, pos, Rx); continue; } }
+      if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
       const R = nl.model && pose(nl.model, v.dirs);
       if (R) { drawModel(m, nl.model, pos, R); continue; }
       if (nl.sphere) { ball(m, pos, nl.sphere); continue; } // sphere node: one ball (facets too small to matter here)
@@ -253,7 +255,7 @@ export class Viewer {
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
         const half = look.linker.len / 2;
-        if (look.linker.mesh) { const Rx = pose({ arms: look.linker.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { exact(look.linker.mesh, m, mid, Rx); continue; } }
+        if (look.linker.mesh) { const Rx = pose({ arms: look.linker.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (look.linker.bodies) for (const b of look.linker.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(look.linker.mesh, m, mid, Rx); continue; } }
         const R = look.linker.model && pose(look.linker.model, [d, v3.mul(d, -1)]);
         if (R) { drawModel(m, look.linker.model, mid, R); continue; }
         if (look.linker.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, look.linker.rod); continue; } // straight rod
