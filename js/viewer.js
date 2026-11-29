@@ -272,15 +272,27 @@ export class Viewer {
     const mirroredMats = new Map();
     const mirrored = m => { if (!mirroredMats.has(m)) { const c = m.clone(); c.side = THREE.BackSide; mirroredMats.set(m, c); } return mirroredMats.get(m); };
     const E = look.edge;
+    // stacked layers (2D): each drawn with its shift and height, blocks as their print variants
+    const layers = look.stack?.layers || [{ k: 0, parity: 0, off: [0, 0, 0] }];
+    const post = (m, pos, L, top) => { // sketch of a stacking post: strut, flare, facing ±z
+      const o = top ? look.stack.parities[L.parity].top : look.stack.parities[L.parity].bot, sg = top ? 1 : -1;
+      const face = v3.add(pos, [o[0], o[1], sg * look.stack.h]), F = v3.sub(face, [0, 0, sg * P.flareLength]);
+      const r = v3.sub(F, pos);
+      if (v3.len(r) > 0.2) place(unitCyl, m, pos, v3.norm(r), v3.len(r), P.rodRadius);
+      ball(m, F, P.rodRadius); place(cone, m, F, [0, 0, sg], P.flareLength, P.flareR);
+    };
+    for (const L of layers) {
     for (const v of patch.verts) {
-      const nl = look.nodeLook[v.type];
+      const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
       if (!nl) continue;
-      const pos = v3.mul(v.pos, E);
+      const pos = v3.add(v3.mul(v.pos, E), L.off);
+      const turn = look.stack?.nodeRot?.(v);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
-      tag = look.edit ? { kind: 'node', key: v.key } : null;
+      tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
-      if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
-      const R = nl.model && pose(nl.model, v.dirs);
+      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
+      if (nl.stacked) { post(m, pos, L, true); post(m, pos, L, false); }
+      const R = nl.model && (turn || pose(nl.model, v.dirs));
       if (R) { drawModel(m, nl.model, pos, R); continue; }
       if (nl.sphere) { ball(m, pos, nl.sphere); continue; } // sphere node: one ball (facets too small to matter here)
       ball(m, pos, Math.max(nl.hub, P.rodRadius));
@@ -289,21 +301,24 @@ export class Viewer {
     if (look.linker) {
       const m = mat(look.linker.color);
       for (const [n, [p, q]] of patch.edges.entries()) {
-        tag = look.edit ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
+        tag = look.edit && L.k === 0 ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
         if (tag) this.pickCentres.push({ pick: tag, pos: v3.mul(v3.add(p, q), E / 2) });
-        const a = v3.mul(p, E), b = v3.mul(q, E);
+        const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
+        const lk = look.stack ? look.stack.link(d, L) : look.linker, lturn = look.stack?.linkRot?.(d);
+        if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
         const half = look.linker.len / 2;
-        if (look.linker.mesh) { const Rx = pose({ arms: look.linker.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (look.linker.bodies) for (const b of look.linker.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(look.linker.mesh, m, mid, Rx); continue; } }
-        const R = look.linker.model && pose(look.linker.model, [d, v3.mul(d, -1)]);
-        if (R) { drawModel(m, look.linker.model, mid, R); continue; }
+        if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); continue; } }
+        const R = lk.model && (lturn || pose(lk.model, [d, v3.mul(d, -1)]));
+        if (R) { drawModel(m, lk.model, mid, R); continue; }
         if (look.linker.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, look.linker.rod); continue; } // straight rod
         if (look.linker.hub) ball(m, mid, look.linker.hub);
         else ball(m, mid, P.rodRadius);
         armMesh(m, mid, d, half, look.linker.bulges);
         armMesh(m, mid, v3.mul(d, -1), half, look.linker.bulges);
       }
+    }
     }
     tag = null;
     // while editing: faint markers where a node can be added (with the links it brings) or a removed linker put back

@@ -1,6 +1,6 @@
 // Reticublox desktop app (Electron). Serves the web app from inside the app bundle on a private
 // app:// scheme (WebAssembly and ES modules need a real origin; file:// won't do), in its own window.
-const { app, BrowserWindow, protocol, shell, Menu } = require('electron');
+const { app, BrowserWindow, protocol, shell, Menu, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 
@@ -20,7 +20,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 900, minHeight: 600,
     title: 'Reticublox', backgroundColor: '#14171c', show: false,
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   if (process.env.RETICUBLOX_SELFTEST) selfTest(win);
   else win.once('ready-to-show', () => win.show());
@@ -55,13 +55,31 @@ function selfTest(win) {
         const sc = document.createElement('script'); sc.src = 'vendor/jsme/jsme.nocache.js'; document.body.append(sc);
         const jsme = await until(() => !!window.JSApplet, 20000);
         const builders = [...document.querySelectorAll('.seg.builder button')].map(b => b.textContent).join(' | ');
-        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip };
+        const rcsrBridge = typeof window.reticubloxDesktop?.rcsrData === 'function';
+        let rcsr2d = null;
+        if (rcsrBridge && ${JSON.stringify(!!process.env.RETICUBLOX_SELFTEST_RCSR)}) { const t = await window.reticubloxDesktop.rcsrData(2); rcsr2d = { chars: t.length, kgm: t.includes('\\nkgm\\n') }; }
+        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d };
       })()`);
       console.log('SELFTEST', JSON.stringify(r));
     } catch (e) { console.log('SELFTEST failed', e.message); }
     app.quit();
   });
 }
+
+// RCSR's net data (3dall.txt / 2dall.txt) for adding nets by link or name. Only these two files, only
+// from rcsr.net; downloaded once and kept in the app's data folder.
+ipcMain.handle('rcsr-data', async (_e, dim, refresh) => {
+  if (dim !== 2 && dim !== 3) throw new Error('Unknown RCSR data set');
+  const dir = path.join(app.getPath('userData'), 'rcsr'), file = path.join(dir, `${dim}dall.txt`);
+  if (!refresh) { try { return await fs.readFile(file, 'utf8'); } catch { /* not downloaded yet */ } }
+  const res = await fetch(`http://rcsr.net/data/${dim}dall.txt`);
+  if (!res.ok) throw new Error(`rcsr.net answered ${res.status}`);
+  const text = await res.text();
+  if (text.length < 1000 || !/^\s*start\s*$/m.test(text)) throw new Error('rcsr.net sent something that is not its net data');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(file, text);
+  return text;
+});
 
 app.whenReady().then(() => {
   protocol.handle('app', async req => {

@@ -10,6 +10,8 @@
 //   shape: 'hub' | 'sphere'           // nodes: hub + arms (default), or one ball with a facet per magnet
 //        | 'rings' | 'straight'       // linkers: ring bulges (default), or a straight rod
 //   flanged: true                    // straight rod: thin rod flaring out round each magnet (else plain)
+//   stack: { posts: [{ at:[x,y], z }] } // layer stacking: a post up (z > 0) and down (z < 0) from the
+//                                       // block, its magnet face at (x, y, z), facing ±z
 // }
 import Module from '../vendor/manifold.js';
 import { v3 } from './nets.js';
@@ -75,7 +77,8 @@ export function checkSpec(spec, P) {
     }
   });
   // no piece has a flat side: everything is round all over
-  if (roundLinker(spec)) w.push('Linker prints standing on one magnet end: round all over, no flat side.');
+  if (spec.stack) w.push('Stacking posts above and below: print standing on the lower post (its magnet end is flat), with tree supports under the arms. Top magnets N-out, bottom magnets S-out.');
+  else if (roundLinker(spec)) w.push('Linker prints standing on one magnet end: round all over, no flat side.');
   else if (spec.shape === 'sphere') w.push('Sphere node: round all over (no flat side). Print with tree supports, or a brim if no magnet points down.');
   else if (isPlanar(spec) || layFlat(spec)) w.push(spec.model ? 'Flat molecule: prints lying flat, round underside (no flat side). Use a brim; the magnet fittings point level or upwards.' : 'Planar block: prints lying flat, round underside (no flat side). Use a brim, or light supports under the arms.');
   else w.push(spec.model ? '3D molecular model: print with tree supports.' : '3D block: print with supports (tree supports work well). One arm points straight up.');
@@ -179,12 +182,14 @@ function buildModelParts(spec, P, parts, seg, flareR) {
 /** Union the parts, cut the magnet pockets, orient for printing, sit on z = 0. */
 function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   const { Manifold } = wasm;
+  if (spec.stack) parts.push(...stackPostParts(spec, P, seg));
   let solid = Manifold.union(parts);
   parts.forEach(p => p.delete());
 
-  // magnet pockets, along each arm (net edge) direction
+  // magnet pockets, along each arm (net edge) direction, and in each stacking post
   const pockets = spec.arms.map(arm =>
     Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(arm.dir, armTip(arm, arm.length - pocketH))));
+  for (const post of stackPosts(spec)) pockets.push(Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(post.dir, v3.sub(post.face, v3.mul(post.dir, pocketH)))));
   const pocketU = Manifold.union(pockets);
   pockets.forEach(p => p.delete());
   let s2 = solid.subtract(pocketU);
@@ -196,20 +201,47 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   return s2;
 }
 
+/** Stacking posts of a block: magnet face, the direction it faces (±z) and where the post starts. */
+export function stackPosts(spec) {
+  if (!spec.stack) return [];
+  return spec.stack.posts.map(p => {
+    const dir = [0, 0, Math.sign(p.z) || 1], face = [p.at[0], p.at[1], p.z];
+    // the post grows from the block: its centre, or for a molecule the atom nearest the post
+    let base = [0, 0, 0];
+    if (spec.model) {
+      let best = Infinity;
+      for (const a of spec.model.atoms) { const d = Math.hypot(a.p[0] - p.at[0], a.p[1] - p.at[1]) + Math.abs(a.p[2]) * 0.5; if (d < best) { best = d; base = a.p; } }
+    }
+    return { face, dir, base };
+  });
+}
+/** Solids of the stacking posts: a strut from the block to the flare, then a flare round the magnet, facing ±z. */
+function stackPostParts(spec, P, seg) {
+  const { Manifold } = wasm;
+  const flareR = effectiveFlareRadius(P), out = [];
+  for (const { face, dir, base } of stackPosts(spec)) {
+    const F = v3.sub(face, v3.mul(dir, P.flareLength)), r = v3.sub(F, base), L = v3.len(r);
+    if (L > 0.2) out.push(Manifold.cylinder(L + 0.5, P.rodRadius, P.rodRadius, seg).transform(alignZ(r, base)));
+    out.push(Manifold.sphere(P.rodRadius, seg).translate(F));
+    out.push(Manifold.cylinder(P.flareLength, P.rodRadius, flareR, seg).transform(alignZ(dir, F)));
+  }
+  return out;
+}
+
 /**
  * How a block is turned for printing, as a function that places any solid in the block's frame the
  * same way (so the colour bodies of a multicolour print line up with the whole block).
  */
 function printPlacement(spec, solid) {
   const steps = [];
-  // linkers stand on one magnet end (first arm up)
-  if (roundLinker(spec)) {
+  // linkers stand on one magnet end (first arm up); a stacked block stands on its lower post instead
+  if (roundLinker(spec) && !spec.stack) {
     const z = v3.norm(spec.arms[0].dir), h = Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const x = v3.norm(v3.cross(h, z)), y = v3.cross(z, x);
     steps.push(m => m.transform([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1])); // inverse of alignZ
   }
   // flat molecules lie on the plate with their fittings level or tilted up (no flat cut)
-  if (layFlat(spec)?.flip) steps.push(m => m.rotate([180, 0, 0]));
+  if (!spec.stack && layFlat(spec)?.flip) steps.push(m => m.rotate([180, 0, 0]));
   const turn = m => steps.reduce((acc, f) => { const n = f(acc); if (acc !== m) acc.delete(); return n; }, m);
   const probe = turn(solid);
   const dz = -probe.boundingBox().min[2]; // sit on the build plate

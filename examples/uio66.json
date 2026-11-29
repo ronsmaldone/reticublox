@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "UiO-66 — one octahedral cage",
+  "about": "UiO-66: 12-connected Zr₆O₄(OH)₄ clusters joined by terephthalate (BDC) in the fcu net. This demo is one octahedral cage: 6 clusters and 12 linkers.",
+  "cls": "mof",
+  "dim": 3,
+  "net": "fcu",
+  "mode": "linker",
+  "scale": 6,
+  "slots": {
+    "v:A": {
+      "source": "sbu",
+      "sbu": "Zr₆O₄(OH)₄(CO₂)₁₂ — UiO-66 (12-c cuboctahedral)",
+      "style": "block"
+    },
+    "edge": {
+      "source": "molecule",
+      "preset": "Terephthalic acid (BDC)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0,
+      0,
+      0.5
+    ],
+    "radius": 0.727,
+    "label": "one octahedral cage"
+  }
+}

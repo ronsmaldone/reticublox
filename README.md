@@ -56,6 +56,79 @@ The left panel walks you through four steps. Each finished step collapses to a o
    - Every card says whether its block fits the net. For molecules and SBUs, **Arm directions → Match the net** (the default) snaps the arms onto the net's exact angles. The molecule still sets the arm lengths and ring bulges.
    - Press **Build model & parts**. This makes the parts list, the assembled 3D preview, and a bill of materials with magnet polarities.
 
+## Demo models for teaching
+
+Ready-made build packages of well-known frameworks, each one cage or unit that a class can print and put together. Choose one from **Demo model** at the top of the builder; it loads the net, the building blocks and the unit, builds the parts, and shows the assembled cage. The files are in [`examples/`](examples/).
+
+All demos use the compact *reticular block* style at 6 mm per Å with the default print settings (6 × 3 mm magnets). After loading you can change any card (for example to *Molecular model* for atom-by-atom pieces and multicolor printing), the scale, or the Size menu to show more of the framework.
+
+**Magnets:** *all pockets* fills every magnet pocket in every print; *at joints* is the minimum for the joints inside the cage (blocks on the outside of a cage have arms pointing outwards with no partner). Glue each magnet in with the pole shown: in a framework with linkers, every node has **N** facing out and every linker **S** facing out, so a node only ever sticks to a linker. Where nodes bond directly (HKUST-1, COF-108), the two kinds of node have opposite poles.
+
+| Demo | Net | Unit | Nodes to print | Linkers to print | Prints | Magnets: all pockets (at joints) |
+|---|---|---|---|---|---|---|
+| MOF-5 (IRMOF-1) | pcu | cubic cage | 8 × Zn₄O(CO₂)₆ (6-c, N-out) | 12 × BDC (S-out) | 20 | 72 (48) |
+| ZIF-8 | sod | sodalite (β) cage | 24 × Zn²⁺ (4-c, N-out) | 36 × 2-methylimidazolate (S-out) | 60 | 168 (144) |
+| HKUST-1 | tbo | small octahedral cage | 6 × Cu₂ paddlewheel (4-c, S-out) + 4 × BTC (3-c, N-out) | none (direct) | 10 | 36 (24) |
+| UiO-66 | fcu | octahedral cage | 6 × Zr₆ cluster (12-c, N-out) | 12 × BDC (S-out) | 18 | 96 (48) |
+| COF-5 | hcb | one hexagonal pore | 6 × HHTP (3-c, N-out) | 6 × BDBA (S-out) | 12 | 30 (24) |
+| COF-108 | bor | small cage | 6 × TBPM (4-c, S-out) + 4 × HHTP (3-c, N-out) | none (direct) | 10 | 36 (24) |
+| COF-300 | dia | adamantane cage | 10 × TAM (4-c, N-out) | 12 × terephthalaldehyde (S-out) | 22 | 64 (48) |
+
+Printed sizes (longest dimension): Zn₄O 38 mm, Zr₆ 54 mm, Cu₂ paddlewheel 38 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 68 mm, TBPM 70 mm, TAM 69 mm; the linkers are 35–42 mm long and 14 mm thick.
+
+### How to assemble each demo
+
+**MOF-5: one cube.** Each Zn₄O block has six arms along ±x, ±y, ±z.
+1. Make a square: 4 Zn₄O blocks joined by 4 BDC linkers (this is one face of the cube).
+2. Make a second square the same way.
+3. Stand the second square above the first and join the corners with the last 4 BDC (the vertical edges). Each corner block keeps three arms pointing out of the cube.
+
+**ZIF-8: one sodalite cage** (a truncated octahedron: 6 square faces, 8 hexagonal faces).
+1. Make 6 square rings, each of 4 Zn blocks and 4 imidazolate linkers. Every Zn belongs to exactly one square.
+2. Join the squares with the remaining 12 linkers so that every gap between them closes into a hexagon of 6 Zn and 6 linkers. Each Zn ends with one arm pointing out of the cage. The tetrahedral arms set the angles, so the squares can only fit together one way.
+
+**HKUST-1: one small octahedral cage.** The 6 paddlewheels sit at the corners of an octahedron; the 4 BTC sit on alternate faces, each joined to 3 paddlewheels.
+1. Join paddlewheels 1, 2 and 3 to BTC A.
+2. Join paddlewheels 1, 4 and 5 to BTC B.
+3. Join paddlewheels 2, 4 and 6 to BTC C.
+4. Join paddlewheels 3, 5 and 6 to BTC D. Every pair of BTC shares one paddlewheel; each paddlewheel keeps two arms pointing out.
+
+**UiO-66: one octahedral cage.** The 6 Zr₆ clusters sit at the corners of an octahedron; the 12 BDC run along its edges.
+1. Make the equator: a square of 4 Zr₆ and 4 BDC.
+2. Add a Zr₆ above the square and join it to all four corners with 4 BDC.
+3. Do the same below with the last Zr₆ and 4 BDC. Each Zr₆ uses 4 of its 12 arms; the other 8 point out of the cage.
+
+**COF-5: one hexagonal pore.**
+1. Join 6 HHTP and 6 BDBA alternately into a hexagon. Each HHTP uses two arms; its third arm points out of the pore, ready for the next pore.
+2. To show the layered structure, print a second hexagon with *Layer stacking magnets* on (eclipsed, AA) and stack it on the first.
+
+**COF-108: one small cage.** The same arrangement as HKUST-1: 6 TBPM at the corners of an octahedron and 4 HHTP on alternate faces.
+1. Join TBPM 1, 2 and 3 to HHTP A.
+2. Join TBPM 1, 4 and 5 to HHTP B.
+3. Join TBPM 2, 4 and 6 to HHTP C.
+4. Join TBPM 3, 5 and 6 to HHTP D. Each tetrahedral TBPM keeps two arms pointing out.
+
+**COF-300: one adamantane cage** (like the carbon skeleton of adamantane, C₁₀H₁₆).
+1. Make a six-membered ring of 6 TAM and 6 linkers. The tetrahedral arms make it pucker into a chair.
+2. Three alternate TAM in the ring have a free arm pointing up. Join a linker and a new TAM to each of them (3 linkers, 3 TAM).
+3. Join those three new TAM to one last TAM on top with 3 linkers. The real COF-300 has five of these diamond nets woven through each other; one cage shows the building unit.
+
+### Making your own packages
+
+**Save…** next to *Demo model* saves the current Build-from-scratch model as a `.reticublox.json` package: the net, each block (preset molecule, SBU, or generic settings), the scale, the unit or number of cells, block edits and layer stacking. **Open…** loads one. To make a demo unit like the ones above, pick a net, set up the blocks, and edit the model down to one cage with **✎ Edit blocks** before saving.
+
+A package lists blocks by name, so it stays small and readable, for example:
+
+```json
+{ "format": "reticublox-package", "version": 1, "name": "MOF-5 (IRMOF-1) — one cubic cage",
+  "cls": "mof", "dim": 3, "net": "pcu", "mode": "linker", "scale": 6,
+  "slots": { "v:A": { "source": "sbu", "sbu": "Zn₄O(CO₂)₆ — MOF-5 (6-c octahedral)", "style": "block" },
+             "edge": { "source": "molecule", "preset": "Terephthalic acid (BDC)", "style": "block" } },
+  "unit": { "centre": [0.5, 0.5, 0.5], "radius": 0.886, "label": "one cubic cage" } }
+```
+
+`unit` picks the nodes within `radius` (in net edge lengths) of `centre` (fractional coordinates of the net's cell).
+
 ## Block styles (generic blocks)
 Each generic card in **Build from scratch** has a **Style** choice:
 
@@ -75,6 +148,23 @@ Blocks made of atoms (molecular models, model-style SBUs and every block from a 
 - **Colors:** open **🎨 Style** → *Atoms · multicolor printing*. Elements start in the usual CPK-style colors (C dark gray, N blue, O red, metals by element). Give two elements the same color to print them with one filament; the panel shows how many filament colors the block needs.
 - **Preview:** *Color atoms by element* shows the block, and the exact-parts assembly, in these colors.
 - **Download all (ZIP)** also contains each atom block's 3MF, and one STL per color in a `_colors` folder. The STLs line up, for slicers that merge separate files into one multicolor object.
+
+## Layer stacking (2D COFs and MOFs)
+
+2D frameworks stack as sheets held together by non-covalent (π–π) stacking. To model this, turn on **Layer stacking magnets** in the last step of either builder (2D nets only). Each stacked block gets a post up and a post down, each ending in a flat magnet face: top magnets N-out, bottom magnets S-out. A layer's top magnets then snap onto the bottom magnets of the layer above.
+
+- **Magnets on:** nodes, linkers, or both. In a linker-free net, nodes only.
+- **Stacking register:** where the posts sit sets how each layer lies on the one below.
+  - **Eclipsed (AA):** posts on the block's axis; layers sit straight on top of each other.
+  - **Slipped (AA′):** the top post is offset by +½ slip and the bottom post by −½ slip, so every layer moves by the slip and the stack leans (inclined stacking).
+  - **Serrated:** layers alternate between both posts at +½ slip and both at −½ slip, so the stack zig-zags.
+- **Slip** (mm) and **slip direction** (degrees from the net's *a* axis) set the offset. For a CIF, the box also gives them in Å at the model scale.
+- **Layer spacing** (mm): leave it blank for the smallest spacing at which the blocks clear each other. For thick molecular blocks this is more than the real 3.3–3.6 Å interlayer distance.
+- **Layers in the model:** how many layers the preview and the bill of materials show.
+
+**Print variants:** blocks sit in a net at different turns (in hcb, the two nodes point opposite ways), and the slip has to be the same everywhere in a layer. So a slipped or serrated stack needs several versions of a block, with the posts in different places. The app makes them automatically ("· stack a", "· stack b", …), and the bill of materials says how many of each to print. Eclipsed stacking needs only one version of each block.
+
+Stacked blocks print standing on their lower post, whose magnet end is flat, with tree supports under the arms. Changing any stacking setting rebuilds the parts.
 
 ## How molecules become blocks
 - **Arm length** is the distance from the core centre to the point of extension, plus an *extension*. The extension is half of the bond made on assembly; for example, 0.64 Å for an imine. Scale is set in mm per Å (default 6).
@@ -150,17 +240,18 @@ Every block is a molecular model that **keeps the conformation from the file**: 
 
 ## Any net from the RCSR
 
-Step 3 lists the built-in nets. Below that, **Any net from the RCSR** adds any net from the [Reticular Chemistry Structure Resource](http://rcsr.net), in either of two ways:
+Step 3 lists the built-in nets. Below that, **Any net from the RCSR** adds any net from the [Reticular Chemistry Structure Resource](http://rcsr.net). Paste the **link** to a net's page (for example `http://rcsr.net/nets/pto` or `http://rcsr.net/layers/kgm`), or type its **name** (`pto`), and press **Add net**. A net's page shows one entry from RCSR's data file, so the app reads the net from that same file:
 
-- **Paste a page:** open the net's page on rcsr.net (3-periodic nets or 2-periodic layers), select all, copy, and paste it into the box. The page's space group, cell, vertex coordinates and edge centres are all the app needs.
-- **Load RCSR's data file once:** save [3dall.txt](http://rcsr.net/data/3dall.txt) (about 3,750 3D nets) or [2dall.txt](http://rcsr.net/data/2dall.txt) (about 250 layers) from rcsr.net and load it with **⤓ Load RCSR data file…**. Then type any net's name.
+- **Mac app:** it downloads RCSR's data file from rcsr.net the first time you add a net ([3dall.txt](http://rcsr.net/data/3dall.txt), about 3,750 3D nets, 4.5 MB; or [2dall.txt](http://rcsr.net/data/2dall.txt), about 250 layers) and keeps it in its data folder, so later nets load instantly, also offline.
+- **Website:** a web page isn't allowed to read rcsr.net (it serves plain http and doesn't let other sites read it), so save the data file from rcsr.net and load it once with **⤓ Load RCSR data file…**. Your browser remembers it, so links and names work from then on.
+- **Paste a page:** you can still copy a net's whole page (select all, copy) and paste that instead; it needs no data file.
 
 The app expands the coordinates by the space group's symmetry, joins the vertices into edges and checks the result against RCSR's own coordination sequences. Each kind of vertex becomes a node card in step 4, as with the built-in nets. Added nets stay in the list (✕ removes one). The data file itself isn't kept, because it's large.
 
 - **Coverage:** 96% of RCSR's 3D nets and 90% of its layers build and match RCSR exactly. About 60 nets have more than 400 vertices per cell, too many to model. The rest have printed coordinates that don't reproduce RCSR's own coordination sequences; for those the app says so instead of guessing.
 - **Edge lengths:** most RCSR embeddings have equal edges. Where they don't, the net's row says how much they differ; the generic linkers are all one length, so those assemblies won't close exactly.
 - **Layers** given with b (or a) as the stacking axis are turned so the layer lies flat.
-- **Data source:** nothing from RCSR is bundled with Reticublox. You supply the page or file. rcsr.net serves plain HTTP only and doesn't allow other sites to read it, so the app can't fetch nets itself.
+- **Data source:** nothing from RCSR is bundled with Reticublox. The Mac app downloads RCSR's data file from rcsr.net on your computer; on the website you load it yourself.
 - **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.
 
 ## Magnets and polarity
@@ -233,6 +324,7 @@ The colors and finish are remembered, and saved images use them.
 - `desktop/`: the Mac app (Electron shell, icon, build script)
 - `js/rot.js`: rotation helpers (matching a set of arm directions to a site in the net)
 - `js/viewer.js`: three.js viewer for single blocks and the assembled patch
+- `examples/`: demo build packages (`index.json` lists them for the Demo model menu)
 - `js/threemf.js`: 3MF writer for multicolor prints (one multi-part object)
 - `js/imageExport.js`: PNG, TIFF, GIF and PDF writers for **Save image** (transparent background)
 - `js/main.js`: the four-step builder, parts list, assembly preview and export

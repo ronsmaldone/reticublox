@@ -1,0 +1,30 @@
+[
+  {
+    "file": "mof5.json",
+    "name": "MOF-5 (IRMOF-1) — one cubic cage"
+  },
+  {
+    "file": "zif8.json",
+    "name": "ZIF-8 — one sodalite cage"
+  },
+  {
+    "file": "hkust1.json",
+    "name": "HKUST-1 — one octahedral cage"
+  },
+  {
+    "file": "uio66.json",
+    "name": "UiO-66 — one octahedral cage"
+  },
+  {
+    "file": "cof5.json",
+    "name": "COF-5 — one hexagonal pore"
+  },
+  {
+    "file": "cof108.json",
+    "name": "COF-108 — one small cage"
+  },
+  {
+    "file": "cof300.json",
+    "name": "COF-300 — one adamantane cage"
+  }
+]

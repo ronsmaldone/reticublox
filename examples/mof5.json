@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "MOF-5 (IRMOF-1) — one cubic cage",
+  "about": "MOF-5: Zn₄O(CO₂)₆ clusters joined by terephthalate (BDC) linkers in the pcu net. This demo is one cube: 8 clusters at the corners, 12 linkers along the edges.",
+  "cls": "mof",
+  "dim": 3,
+  "net": "pcu",
+  "mode": "linker",
+  "scale": 6,
+  "slots": {
+    "v:A": {
+      "source": "sbu",
+      "sbu": "Zn₄O(CO₂)₆ — MOF-5 (6-c octahedral)",
+      "style": "block"
+    },
+    "edge": {
+      "source": "molecule",
+      "preset": "Terephthalic acid (BDC)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "radius": 0.886,
+    "label": "one cubic cage"
+  }
+}

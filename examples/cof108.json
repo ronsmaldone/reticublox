@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "COF-108 — one small cage",
+  "about": "COF-108: tetrahedral TBPM (tetra(4-dihydroxyborylphenyl)methane) joined directly to triangular HHTP by boronate esters in the bor net. This demo is one small cage: 6 TBPM and 4 HHTP.",
+  "cls": "cof",
+  "dim": 3,
+  "net": "bor",
+  "mode": "direct",
+  "scale": 6,
+  "slots": {
+    "v:Q": {
+      "source": "molecule",
+      "preset": "Tetrakis(4-dihydroxyborylphenyl)methane (TBPM, tetrahedral)",
+      "style": "block"
+    },
+    "v:T": {
+      "source": "molecule",
+      "preset": "2,3,6,7,10,11-Hexahydroxytriphenylene (HHTP)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "radius": 1.175,
+    "label": "one small cage"
+  }
+}

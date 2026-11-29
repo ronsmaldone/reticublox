@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "HKUST-1 — one octahedral cage",
+  "about": "HKUST-1, Cu₃(BTC)₂: Cu₂ paddlewheels joined directly to trimesate (BTC) in the tbo net. This demo is the small octahedral cage: 6 paddlewheels at the corners of an octahedron and 4 BTC on alternate faces.",
+  "cls": "mof",
+  "dim": 3,
+  "net": "tbo",
+  "mode": "direct",
+  "scale": 6,
+  "slots": {
+    "v:S": {
+      "source": "sbu",
+      "sbu": "Cu₂/Zn₂ paddlewheel (4-c square)",
+      "style": "block"
+    },
+    "v:T": {
+      "source": "molecule",
+      "preset": "Trimesic acid (BTC)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0.25,
+      0.25,
+      0.25
+    ],
+    "radius": 1.227,
+    "label": "one octahedral cage"
+  }
+}

@@ -5,7 +5,7 @@
 import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from './nets.js';
 import {
   initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
-  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius, buildColorBodies, elementColor, FITTING_COLOR,
+  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius, buildColorBodies, elementColor, FITTING_COLOR, stackPosts,
 } from './geometry.js';
 import { write3MF } from './threemf.js';
 import {
@@ -52,6 +52,8 @@ const state = {
   cif: store.get('cif', null),               // { name, fw, scale, sel }
   cifError: '',
   asmLook: store.get('asmLook', 'exact'),
+  // layer stacking of 2D frameworks: magnets on posts above and below nodes and/or linkers
+  stack: { on: false, where: 'nodes', register: 'AA', slip: 8, angle: 0, spacing: 0, layers: 3, ...store.get('stack', {}) },
   style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', byElement: true, elementColors: {}, ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
 const W = state.wiz;
@@ -61,7 +63,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('style', state.style); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -252,8 +254,79 @@ function netRow(k) {
 // ---------------- nets from the RCSR (rcsr.net) ----------------
 // A net is added from text copied off its rcsr.net page, or picked by name from RCSR's data file
 // (3dall.txt / 2dall.txt). Added nets join NETS under the key 'rcsr-<name>' and are remembered.
-let rcsrFile = null; // { name, recs: Map name → record } — the loaded data file (memory only: it is large)
+// RCSR's data files: 3dall.txt (3D nets) and 2dall.txt (2D layers). Kept per dimension as
+// { name, recs: Map name → record }. Where they come from, in order: this session; the browser's own
+// storage (a file loaded once is remembered); the desktop app (downloads from rcsr.net, keeps a copy).
+const rcsrData = { 2: null, 3: null };
 let rcsrMsg = '';
+const desktop = window.reticubloxDesktop || null;
+// --- the browser's storage for the (large) data files: IndexedDB, not localStorage ---
+const idb = (() => {
+  let db = null;
+  const open = () => (db ??= new Promise((res, rej) => {
+    const r = indexedDB.open('reticublox', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, f) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('files', mode), q = f(t.objectStore('files')); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => tx('readonly', s => s.get(k)).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null) };
+})();
+function useRcsrText(text, name) {
+  const recs = parseRcsr(text);
+  if (!recs.length) return null;
+  const dim = recs.filter(r => r.dim === 2).length > recs.length / 2 ? 2 : 3;
+  rcsrData[dim] = { name, recs: new Map(recs.map(r => [r.name, r])) };
+  return dim;
+}
+/** RCSR's records for one dimension, or null if the data isn't available here. */
+async function rcsrRecords(dim, { download = true } = {}) {
+  if (rcsrData[dim]) return rcsrData[dim].recs;
+  const saved = await idb.get(`rcsr${dim}`);
+  if (saved && useRcsrText(saved, `${dim}dall.txt`) === dim) return rcsrData[dim].recs;
+  if (desktop && download) {
+    status(`Getting RCSR's ${dim === 2 ? '2D layers' : '3D nets'} from rcsr.net…`);
+    try { const text = await desktop.rcsrData(dim); if (useRcsrText(text, `${dim}dall.txt (rcsr.net)`) === dim) return rcsrData[dim].recs; }
+    finally { status('Ready'); }
+  }
+  return null;
+}
+/** A link to a net's page (rcsr.net/nets/pto, rcsr.net/layers/kgm) or a bare net name → { name, dim }. */
+function rcsrRef(text) {
+  const t = text.trim();
+  const m = t.match(/rcsr\.net\/(nets|layers)\/([^\s/?#]+)/i);
+  if (m && t.split(/\s+/).length === 1) return { name: decodeURIComponent(m[2]), dim: m[1].toLowerCase() === 'layers' ? 2 : 3 };
+  if (/^[A-Za-z0-9][\w*+.\-]*$/.test(t) && !/^https?:/i.test(t)) return { name: t, dim: null };
+  return null;
+}
+async function findRcsr({ name, dim }) {
+  const dims = dim ? [dim] : [W.dim === 2 ? 2 : 3, W.dim === 2 ? 3 : 2];
+  const missing = [], searched = [];
+  for (const d of dims) {
+    const recs = await rcsrRecords(d);
+    if (!recs) { missing.push(d); continue; }
+    searched.push(d);
+    const rec = recs.get(name) || [...recs.values()].find(r => r.name.toLowerCase() === name.toLowerCase());
+    if (rec) return { rec };
+  }
+  return { missing, searched };
+}
+async function rcsrAdd(text) {
+  const ref = rcsrRef(text || '');
+  if (ref) {
+    let found;
+    try { found = await findRcsr(ref); }
+    catch (e) { rcsrMsg = `⚠ Could not get RCSR's data: ${e.message}. Check the internet connection, or load the data file below.`; renderWizard(); return; }
+    if (found.rec) { status(`Building ${found.rec.name}…`); addRcsrNet(found.rec); status('Ready'); }
+    else if (found.missing.length && found.searched.length) rcsrMsg = `⚠ ${ref.name} isn't one of RCSR's ${found.searched[0] === 2 ? '2D layers' : '3D nets'}. To search the ${found.missing[0] === 2 ? '2D layers' : '3D nets'} too, load ${found.missing[0] === 2 ? '2dall.txt' : '3dall.txt'} once with ⤓ Load RCSR data file… below.`;
+    else if (found.missing.length) rcsrMsg = `⚠ To look nets up by link or name, load RCSR's ${found.missing.map(d => (d === 2 ? '2dall.txt (2D layers)' : '3dall.txt (3D nets)')).join(' and ')} once with ⤓ Load RCSR data file… below. The app remembers it after that.`;
+    else rcsrMsg = `⚠ ${ref.name} isn't one of RCSR's ${ref.dim === 2 ? '2D layers' : ref.dim === 3 ? '3D nets' : 'nets'}.`;
+  } else {
+    const recs = parseRcsr(text || '');
+    if (!recs.length) rcsrMsg = '⚠ Nothing to add: paste a link to a net\'s page on rcsr.net, its name, or the whole page (it needs the space group, the cell and the vertex table).';
+    else addRcsrNet(recs[0]);
+  }
+  save(); renderWizard();
+}
 const rcsrKey = name => 'rcsr-' + name;
 function registerRcsrNets() {
   for (const [k, n] of Object.entries(store.get('rcsrNets', {}))) { NETS[k] = n; netCache.delete(k); }
@@ -271,17 +344,25 @@ function addRcsrNet(rec) {
   if (W.dim !== n.dim) { W.dim = n.dim; }
   selectNet(k);
 }
+const rcsrWarming = {};
 function rcsrBox() {
-  const names = rcsrFile ? [...rcsrFile.recs.values()].filter(r => r.dim === W.dim).map(r => r.name) : [];
+  const have = rcsrData[W.dim === 2 ? 2 : 3];
+  // a data file this browser remembers: read it in the background, then show the name picker
+  const d0 = W.dim === 2 ? 2 : 3;
+  if (!have && !rcsrWarming[d0]) { rcsrWarming[d0] = true; setTimeout(() => rcsrRecords(d0, { download: false }).then(r => { if (r) renderWizard(); }), 50); }
+  const names = have ? [...have.recs.keys()] : [];
+  const ex = W.dim === 2 ? 'layers/kgm' : 'nets/pto';
   return `<div class="rcsrbox">
     <div class="sghead">Any net from the RCSR</div>
-    <p class="hint">Open the net's page on <a href="http://rcsr.net/${W.dim === 2 ? 'layers' : 'nets'}" target="_blank" rel="noopener">rcsr.net</a>, select all (⌘A / Ctrl+A), copy, and paste it here. The space group, cell and coordinates are enough: the app builds the net and checks it against RCSR's coordination sequences.</p>
-    <textarea id="rcsrPaste" rows="3" placeholder="Paste a net's page from rcsr.net…"></textarea>
-    <div class="row"><button data-act="rcsradd">Add net</button><button class="ghost" data-act="rcsrfile">⤓ Load RCSR data file…</button></div>
-    ${rcsrFile ? `<div class="row"><input id="rcsrName" list="rcsrNames" placeholder="Net name, e.g. ${W.dim === 2 ? 'kgm' : 'pto'}" autocomplete="off"><button data-act="rcsrpick">Add</button></div>
-      <datalist id="rcsrNames">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-      <p class="hint">${esc(rcsrFile.name)}: ${names.length} ${W.dim === 2 ? '2D' : '3D'} nets.</p>`
-    : `<p class="hint">Or load RCSR's whole list once and pick nets by name: save <a href="http://rcsr.net/data/3dall.txt" target="_blank" rel="noopener">3dall.txt</a> (3D nets) or <a href="http://rcsr.net/data/2dall.txt" target="_blank" rel="noopener">2dall.txt</a> (2D layers) from rcsr.net, then load it here.</p>`}
+    <p class="hint">Paste the link to a net's page on <a href="http://rcsr.net/${W.dim === 2 ? 'layers' : 'nets'}" target="_blank" rel="noopener">rcsr.net</a> (e.g. <code>http://rcsr.net/${ex}</code>), or type its name. The app builds the net from RCSR's coordinates and checks it against RCSR's coordination sequences.</p>
+    <textarea id="rcsrPaste" rows="2" placeholder="http://rcsr.net/${ex}   or   ${ex.split('/')[1]}"></textarea>
+    <div class="row"><button data-act="rcsradd">Add net</button>${desktop ? '' : '<button class="ghost" data-act="rcsrfile">⤓ Load RCSR data file…</button>'}</div>
+    ${have ? `<div class="row"><input id="rcsrName" list="rcsrNames" placeholder="Pick by name: ${names.length} ${W.dim === 2 ? '2D layers' : '3D nets'}" autocomplete="off"><button data-act="rcsrpick">Add</button></div>
+      <datalist id="rcsrNames">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}
+    <p class="hint">${desktop
+      ? `The app downloads RCSR's list of nets from rcsr.net the first time (about 5 MB) and keeps it, so later nets load instantly, also offline.${have ? '' : ' <button class="ghost small" data-act="rcsrget">⤓ Get it now</button>'}`
+      : have ? `Using ${esc(have.name)}, kept in this browser.`
+      : `A web page can't read rcsr.net directly, so links and names need RCSR's data file, loaded once: save <a href="http://rcsr.net/data/3dall.txt" target="_blank" rel="noopener">3dall.txt</a> (3D nets) and/or <a href="http://rcsr.net/data/2dall.txt" target="_blank" rel="noopener">2dall.txt</a> (2D layers) from rcsr.net, then ⤓ Load it. This browser remembers it. You can also paste a whole page instead of a link.`}</p>
     ${rcsrMsg ? `<p class="hint ${rcsrMsg.startsWith('⚠') ? 'warn' : ''}">${esc(rcsrMsg)}</p>` : ''}
   </div>`;
 }
@@ -290,13 +371,12 @@ document.body.append(rcsrIn);
 rcsrIn.addEventListener('change', async () => {
   const f = rcsrIn.files[0]; if (!f) return;
   status('Reading RCSR data…');
-  const recs = parseRcsr(await f.text());
+  const text = await f.text(), dim = useRcsrText(text, f.name);
   status('Ready');
-  if (!recs.length) { rcsrMsg = `⚠ ${f.name} doesn't look like an RCSR data file (3dall.txt or 2dall.txt).`; renderWizard(); return; }
-  rcsrFile = { name: f.name, recs: new Map(recs.map(r => [r.name, r])) };
-  rcsrMsg = '';
-  if (recs.every(r => r.dim === 2) && W.dim !== 2) W.dim = 2;
-  if (recs.every(r => r.dim === 3) && W.dim !== 3) W.dim = 3;
+  if (!dim) { rcsrMsg = `⚠ ${f.name} doesn't look like an RCSR data file (3dall.txt or 2dall.txt).`; renderWizard(); return; }
+  await idb.set(`rcsr${dim}`, text); // remembered by this browser: no need to load it again
+  rcsrMsg = `${f.name}: ${rcsrData[dim].recs.size} ${dim === 2 ? '2D layers' : '3D nets'}, remembered by this browser. Paste a link or a name above.`;
+  if (W.dim !== dim) W.dim = dim;
   renderWizard();
 });
 function step3() {
@@ -329,6 +409,7 @@ function step4() {
       : (W.cls === 'mof' ? 'Node ⟷ node, e.g. HKUST-1 (paddlewheel ⟷ BTC), PCN-600.' : 'Node ⟷ node, e.g. [3+3] COFs, COF-102 (tetrahedral ⟷ boroxine).')}</p>
     ${anyChem ? `<div class="scale-row">Model scale <input type="number" data-act="scale" value="${W.scale}" min="1" step="0.5"> mm per Å</div>` : ''}
     ${slotKeys().map(slotCard).join('')}
+    ${stackBox(an.dim)}
     <button class="primary" data-act="build">${state.built ? 'Rebuild model & parts' : 'Build model & parts'}</button>`;
   return stepShell(4, 'Building blocks', '', body);
 }
@@ -462,6 +543,143 @@ function previewSlot(key) {
   refreshView();
 }
 
+// =====================================================================
+//  Layer stacking (2D frameworks): magnets on posts above and below the blocks
+// =====================================================================
+// Each stacked block gets a post up and a post down, ending in a magnet facing ±z. A layer's top
+// magnets meet the next layer's bottom magnets, so the post offsets set the register:
+//   eclipsed (AA): posts on the block's axis;  slipped (AA′): top at +s/2, bottom at −s/2, so every
+//   layer moves by s;  serrated: layers alternate between both posts at +s/2 and both at −s/2.
+// Blocks sit in the net at different turns, and the offsets must be the same in the net, so each
+// turn of a block (and, when serrated, each layer parity) is its own print variant.
+const rotZ = th => { const c = Math.cos(th), s = Math.sin(th); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+const angOf = v => Math.atan2(v[1], v[0]);
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+/** Edge-direction class (undirected, in the plane), in whole degrees. */
+const dirKey = d => { let a = angOf(d); if (a < -Math.PI / 2 - 1e-6) a += Math.PI; if (a >= Math.PI / 2 - 1e-6) a -= Math.PI; return Math.round(a * 180 / Math.PI); };
+/** In-plane turn θ taking a block's arm directions D onto a site's directions S, or null. */
+function planarTurn(D, S) {
+  if ([...D, ...S].some(d => Math.abs(d[2]) > 0.3)) return null;
+  const cands = S.map(s => wrapPi(angOf(s) - angOf(D[0]))).sort((x, y) => Math.abs(x) - Math.abs(y));
+  for (const th of cands) {
+    const used = new Set();
+    const ok = D.every(d => {
+      const a = angOf(d) + th;
+      const j = S.findIndex((s, k) => !used.has(k) && Math.abs(wrapPi(angOf(s) - a)) < 0.2);
+      if (j < 0) return false; used.add(j); return true;
+    });
+    if (ok) return th;
+  }
+  return null;
+}
+/** Global post offsets (mm) for each layer parity, and the shift from one layer to the next. */
+function stackVectors(an) {
+  const S = state.stack, phi = angOf(an.cell[0]) + S.angle * Math.PI / 180;
+  const slip = S.register === 'AA' ? 0 : Math.max(0, +S.slip || 0);
+  const s = [slip * Math.cos(phi), slip * Math.sin(phi)], half = [s[0] / 2, s[1] / 2], neg = [-s[0] / 2, -s[1] / 2];
+  const parities = S.register === 'slip' ? [{ top: half, bot: neg }] : S.register === 'zigzag' ? [{ top: half, bot: half }, { top: neg, bot: neg }] : [{ top: [0, 0], bot: [0, 0] }];
+  return { parities, shift: s };
+}
+/** Make the stacked print variants for an assembly's parts; returns { plan, extraParts, slotOf }. */
+function planStacking(an, nodes, linker) {
+  const S = state.stack, notes = [];
+  const { parities, shift } = stackVectors(an);
+  const part = id => state.parts.find(p => p.id === id);
+  const onNodes = S.where !== 'linkers' || !linker, onLinks = !!linker && S.where !== 'nodes';
+  // layer spacing: at least enough for the magnets to clear every block
+  const stacked = [...(onNodes ? Object.values(nodes) : []), ...(onLinks ? [linker] : [])].map(part).filter(Boolean);
+  let half = 0;
+  for (const p of stacked) { const b = meshFor(p.spec, null, true).bbox; half = Math.max(half, -b.min[2], b.max[2]); } // uncached: posts come later
+  const minSpacing = 2 * (half + 1.5);
+  let spacing = +S.spacing || 0;
+  if (spacing < minSpacing) { if (spacing) notes.push(`Layer spacing raised to ${fmt(minSpacing, 1)} mm so the blocks clear each other.`); spacing = minSpacing; }
+  const h = spacing / 2;
+  const rot = (th, v) => [v[0] * Math.cos(-th) - v[1] * Math.sin(-th), v[0] * Math.sin(-th) + v[1] * Math.cos(-th)];
+  const r2 = v => v.map(x => (Math.abs(x) < 0.05 ? 0 : Math.round(x * 20) / 20));
+  const extraParts = [], slotOf = {};
+  const variantsFor = (baseId, slotKey, sites) => {
+    // sites: [{ key, th }] → id per `${key}|${parity}`
+    const base = part(baseId), byKey = new Map(), out = {};
+    sites.forEach(({ key, th }) => parities.forEach((pp, pi) => {
+      const t = r2(rot(th, pp.top)), b = r2(rot(th, pp.bot)), vk = `${t}|${b}`;
+      if (!byKey.has(vk)) byKey.set(vk, { t, b });
+      out[`${key}|${pi}`] = vk;
+    }));
+    const keys = [...byKey.keys()], ids = {};
+    keys.forEach((vk, n) => {
+      const { t, b } = byKey.get(vk);
+      const posts = [{ at: t, z: h }, { at: b, z: -h }];
+      if (n === 0) { base.spec.stack = { posts }; ids[vk] = baseId; if (keys.length > 1) base.spec.name += ' · stack a'; return; }
+      const spec = structuredClone(base.spec);
+      spec.stack = { posts };
+      spec.name = spec.name.replace(/ · stack a$/, '') + ` · stack ${String.fromCharCode(97 + n)}`;
+      const p = addPart(spec);
+      ids[vk] = p.id; extraParts.push(p.id); slotOf[p.id] = slotKey;
+    });
+    for (const k of Object.keys(out)) out[k] = ids[out[k]];
+    return out;
+  };
+  const nodeVar = {}, nodeTurn = {}, linkVar = {}, linkTurn = {};
+  if (onNodes) for (const [label, id] of Object.entries(nodes)) {
+    const D = part(id).spec.arms.map(x => x.dir), sites = [];
+    an.net.verts.forEach((v, i) => {
+      if (v.t !== label) return;
+      const th = planarTurn(D, an.nbrs[i].map(n => v3.norm(n.vec)));
+      if (th == null) return;
+      nodeTurn[i] = th; sites.push({ key: i, th });
+    });
+    if (!sites.length) { notes.push(`${part(id).spec.name}: not flat in the layer, so it gets no stacking posts.`); continue; }
+    Object.assign(nodeVar, variantsFor(id, 'v:' + label, sites));
+  }
+  if (onLinks) {
+    const D = part(linker).spec.arms.map(x => x.dir), sites = [], seen = new Set();
+    an.nbrs.forEach(list => list.forEach(n => {
+      const d = v3.norm(n.vec), k = dirKey(d);
+      if (seen.has(k)) return; seen.add(k);
+      const th = planarTurn(D, [d, v3.mul(d, -1)]);
+      if (th != null) { linkTurn[k] = th; sites.push({ key: k, th }); }
+    }));
+    if (sites.length) Object.assign(linkVar, variantsFor(linker, 'edge', sites));
+    else notes.push('The linker is not flat in the layer, so it gets no stacking posts.');
+  }
+  return {
+    plan: { register: S.register, layers: Math.max(1, Math.min(8, +S.layers || 3)), spacing, shift, parities, nodeVar, nodeTurn, linkVar, linkTurn, notes, variants: new Set([...Object.values(nodeVar), ...Object.values(linkVar)]).size },
+    extraParts, slotOf,
+  };
+}
+function stackBox(dim) {
+  if (dim !== 2) return '';
+  const S = state.stack, st = state.asm?.stack, direct = state.builder === 'scratch' && W.mode === 'direct';
+  const seg = (act, cur, opts) => `<div class="seg small">${opts.map(([v, l, dis]) => `<button data-act="${act}" data-v="${v}" class="${cur === v ? 'on' : ''}" ${dis ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
+  const num = (k, label, attrs) => `<label>${label}<input type="number" data-act="stackset" data-k="${k}" value="${S[k] || ''}" ${attrs}></label>`;
+  const k = state.builder === 'cif' ? (state.asm?.k || state.cif?.scale) : null; // mm per Å
+  return `<div class="stackbox">
+    <label class="crow"><input type="checkbox" data-act="stackon" ${S.on ? 'checked' : ''}><b>Layer stacking magnets</b></label>
+    <p class="hint">Adds a post with a magnet above and below the blocks, so printed layers stack like the π-stacked sheets of a 2D COF or MOF.</p>
+    ${S.on ? `<div class="lbl">Magnets on</div>${seg('stackwhere', direct ? 'nodes' : S.where, [['nodes', 'Nodes'], ['linkers', 'Linkers', direct], ['both', 'Both', direct]])}
+      <div class="lbl">Stacking register</div>${seg('stackreg', S.register, [['AA', 'Eclipsed (AA)'], ['slip', 'Slipped (AA′)'], ['zigzag', 'Serrated']])}
+      <p class="hint">${S.register === 'AA' ? 'Each layer sits straight on the one below.' : S.register === 'slip' ? 'Each layer is offset from the one below by the same slip, so the stack leans (inclined).' : 'Layers are offset back and forth by the slip (zig-zag).'}</p>
+      <div class="grid2">
+        ${S.register !== 'AA' ? num('slip', 'Slip <span class="unit">mm</span>', 'min="0" step="0.5"') + num('angle', 'Slip direction <span class="unit">° from a</span>', 'step="15"') : ''}
+        ${num('spacing', 'Layer spacing <span class="unit">mm</span>', `min="0" step="1" placeholder="${st ? fmt(st.spacing, 1) : 'auto'}"`)}
+        ${num('layers', 'Layers in the model', 'min="1" max="8" step="1"')}
+      </div>
+      ${st ? `<p class="hint">${k ? `Slip ${fmt((S.register === 'AA' ? 0 : S.slip) / k, 2)} Å, spacing ${fmt(st.spacing / k, 2)} Å at this scale. ` : ''}${st.variants > 1 ? `${st.variants} print variants: blocks that sit at different turns in the net need their posts in different places.` : 'One print variant per block.'}${st.notes.length ? ' ' + st.notes.join(' ') : ''}</p>` : ''}` : ''}
+  </div>`;
+}
+/** Apply a stacking change: rebuild the parts if the model is built, keeping the view. */
+function stackChanged() {
+  save();
+  if (!state.asm) return renderWizard();
+  const view = state.view;
+  keepView = true;
+  try {
+    if (state.builder === 'cif') buildCif(); else if (state.built || state.asm.net === W.net) buildModel(); // (state.built isn't kept across reloads)
+    state.view = view;
+    save(); renderParts(); renderWizard(); refreshView();
+  } finally { keepView = false; }
+}
+
 // ---------------- wizard events ----------------
 function selectNet(k) {
   if (W.net !== k) {
@@ -491,21 +709,9 @@ $('#wizard').addEventListener('click', e => {
       break;
     }
     case 'rcsrfile': rcsrIn.value = ''; rcsrIn.click(); return;
-    case 'rcsradd': {
-      const recs = parseRcsr($('#rcsrPaste').value || '');
-      if (!recs.length) { rcsrMsg = '⚠ Nothing to add: paste the whole page of one net from rcsr.net (it needs the space group, the cell and the vertex table).'; break; }
-      addRcsrNet(recs[0]);
-      break;
-    }
-    case 'rcsrpick': {
-      const name = ($('#rcsrName')?.value || '').trim();
-      const rec = rcsrFile?.recs.get(name);
-      if (!rec) { rcsrMsg = name ? `⚠ ${name} isn't in ${rcsrFile?.name}.` : '⚠ Type a net name first.'; break; }
-      status(`Building ${name}…`);
-      addRcsrNet(rec);
-      status('Ready');
-      break;
-    }
+    case 'rcsradd': rcsrAdd($('#rcsrPaste').value); return;
+    case 'rcsrpick': { const name = ($('#rcsrName')?.value || '').trim(); if (!name) { rcsrMsg = '⚠ Type a net name first.'; break; } rcsrAdd(name); return; }
+    case 'rcsrget': rcsrRecords(W.dim === 2 ? 2 : 3).then(() => { rcsrMsg = ''; renderWizard(); }).catch(e => { rcsrMsg = `⚠ Could not get RCSR's data: ${e.message}.`; renderWizard(); }); return;
     case 'mode': W.mode = v; W.open = null; state.built = false; break;
     case 'openslot': W.open = W.open === key ? null : key; if (W.open) previewSlot(key); break;
     case 'src': slot(key).source = v; W.open = key; previewSlot(key); break;
@@ -516,6 +722,13 @@ $('#wizard').addEventListener('click', e => {
     case 'gshape': { const g = slot(key).generic; if (g.shape !== v && key !== 'edge') g.arm = null; g.shape = v; previewSlot(key); break; } // each node style has its own default size
     case 'clearconns': { const s = slot(key); if (s.mol) { s.mol.conns = []; s.mol.group = 'manual'; } previewSlot(key); break; }
     case 'import': importFor = key; fileIn.value = ''; fileIn.click(); return;
+    case 'pkgopen': pkgIn.value = ''; pkgIn.click(); return;
+    case 'pkgsave': {
+      const name = prompt('Name for this build package:', `${W.net} model`);
+      if (!name) return;
+      downloadBlob(new Blob([JSON.stringify(makePackage(name), null, 2)], { type: 'application/json' }), `${safeName(name)}.reticublox.json`);
+      return;
+    }
     case 'builder': state.builder = v; state.preview = null; if (v === 'cif' && state.cif?.sel != null) previewCif(state.cif.sel); else refreshView(); break;
     case 'cifopen': fwIn.value = ''; fwIn.click(); return;
     case 'cifblock': state.cif.sel = +v; previewCif(+v); break;
@@ -530,6 +743,9 @@ $('#wizard').addEventListener('click', e => {
       break;
     }
     case 'build': buildModel(); break;
+    case 'stackon': state.stack.on = el.checked; stackChanged(); return;
+    case 'stackwhere': state.stack.where = v; stackChanged(); return;
+    case 'stackreg': state.stack.register = v; if (v !== 'AA' && !state.stack.slip) state.stack.slip = 8; stackChanged(); return;
     default: return;
   }
   save(); renderWizard();
@@ -540,6 +756,15 @@ $('#wizard').addEventListener('change', e => {
   const key = el.closest('[data-slot]')?.dataset.slot;
   if (el.dataset.act === 'cifscale') { state.cif.scale = +el.value || 10; if (state.cif.sel != null) previewCif(state.cif.sel); }
   else if (el.dataset.act === 'scale') { W.scale = +el.value || 6; }
+  else if (el.dataset.act === 'demo') {
+    if (!el.value) return;
+    const file = el.value;
+    status('Loading demo…');
+    fetch('examples/' + file).then(r => r.json()).then(loadPackage)
+      .catch(e => { status('Ready'); setWarnings([`Could not load the demo: ${e.message}`]); });
+    return;
+  }
+  else if (el.dataset.act === 'stackset') { state.stack[el.dataset.k] = +el.value || 0; return stackChanged(); }
   else if (el.dataset.act === 'preset') { if (el.value) loadSlotMolecule(key, el.value, el.selectedOptions[0].textContent); }
   else if (el.dataset.act === 'smiles') { loadSlotMolecule(key, el.value, 'Custom molecule'); }
   else if (el.dataset.field && key) {
@@ -733,8 +958,92 @@ fwIn.addEventListener('change', async () => {
 
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
-  return `<div class="seg builder">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>`;
+  return `<div class="seg builder">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
+    <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<option value="${esc(d.file)}">${esc(d.name)}</option>`).join('')}</select></label>
+      <button class="ghost small" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
+      <button class="ghost small" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>`;
 }
+
+// =====================================================================
+//  Build packages: a model's recipe (net, blocks, the unit to show) in a small JSON file
+// =====================================================================
+// Ready-made demos live in examples/ (listed in examples/index.json). A package names its blocks
+// (preset molecules, SBUs, generic settings) rather than storing app internals, so the app rebuilds
+// everything when it is loaded.
+let demoList = [];
+fetch('examples/index.json').then(r => (r.ok ? r.json() : [])).then(list => { demoList = list; renderWizard(); }).catch(() => {});
+const presetSmiles = name => PRESET_LIST.find(p => p.name === name)?.smiles;
+async function loadPackage(pkg) {
+  if (pkg?.format !== 'reticublox-package') throw new Error('This is not a Reticublox build package.');
+  if (pkg.netDef && !NETS[pkg.net]) { NETS[pkg.net] = pkg.netDef; netCache.delete(pkg.net); }
+  if (!NETS[pkg.net]) throw new Error(`The package needs the net “${pkg.net}”, which isn't loaded.`);
+  const needsChem = Object.values(pkg.slots || {}).some(d => d.source === 'molecule');
+  if (needsChem && !rdkitReady) {
+    status('Waiting for the chemistry toolkit…');
+    for (let t = 0; t < 600 && !rdkitReady; t++) await new Promise(r => setTimeout(r, 100));
+    if (!rdkitReady) throw new Error('The chemistry toolkit did not load, so the molecules in this package cannot be built.');
+  }
+  state.builder = 'scratch';
+  Object.assign(W, freshWiz(), { cls: pkg.cls, dim: pkg.dim, net: pkg.net, mode: pkg.mode || 'linker', scale: pkg.scale || 6, step: 4 });
+  molCache.clear();
+  state.stack = { ...state.stack, ...(pkg.stack || {}), on: !!pkg.stack?.on };
+  for (const [key, d] of Object.entries(pkg.slots || {})) {
+    const s = slot(key);
+    if (d.source === 'sbu') { s.source = 'sbu'; s.sbu = d.sbu; s.sbuStyle = d.style || 'block'; }
+    else if (d.source === 'molecule') {
+      const smiles = d.smiles || presetSmiles(d.preset);
+      if (!smiles) throw new Error(`Unknown molecule “${d.preset}”.`);
+      loadSlotMolecule(key, smiles, d.name || d.preset);
+      if (!s.mol) throw new Error(`Could not read ${d.name || d.preset}.`);
+      s.mol.style = d.style || 'block';
+      if (d.group && d.group !== s.mol.group) { s.mol.group = d.group; s.mol.conns = findConnections(getMol(key), d.group); s.mol.ext = GROUPS[d.group].ext; }
+    } else { s.source = 'generic'; Object.assign(s.generic, d.generic || {}); }
+  }
+  W.open = null;
+  state.asm = null; // a fresh model
+  buildModel();
+  if (!state.asm) throw new Error('The model could not be built: see the messages under the 3D view.');
+  if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; } else if (pkg.reps) state.asm.reps = pkg.reps;
+  state.asm.edits = pkg.edits || null;
+  syncRepsSelect();
+  state.view = 'assembly'; state.selected = null;
+  status('Ready');
+  save(); renderWizard(); renderParts(); refreshView();
+  if (pkg.about) setWarnings([pkg.about]);
+}
+/** The current build as a package. */
+function makePackage(name) {
+  const slots = {};
+  for (const key of slotKeys()) {
+    const s = slot(key);
+    slots[key] = s.source === 'sbu' ? { source: 'sbu', sbu: s.sbu, style: s.sbuStyle || 'block' }
+      : s.source === 'molecule' && s.mol ? { source: 'molecule', name: s.mol.name, smiles: s.mol.smiles, group: s.mol.group, style: s.mol.style || 'block' }
+      : { source: 'generic', generic: { ...s.generic } };
+  }
+  const a = state.asm;
+  return {
+    format: 'reticublox-package', version: 1, name, cls: W.cls, dim: W.dim, net: W.net, mode: W.mode, scale: W.scale, slots,
+    ...(NETS[W.net]?.rcsr ? { netDef: NETS[W.net] } : {}),
+    ...(a?.reps === 0 && a.unit ? { unit: a.unit } : a ? { reps: a.reps } : {}),
+    ...(a?.edits && editCount() ? { edits: a.edits } : {}),
+    ...(state.stack.on && W.dim === 2 ? { stack: { ...state.stack } } : {}),
+  };
+}
+/** The Size menu offers the demo unit when the model has one. */
+function syncRepsSelect() {
+  const sel = $('#asmReps'), has = !!state.asm?.unit;
+  let opt = sel.querySelector('option[value="0"]');
+  if (has && !opt) { opt = document.createElement('option'); opt.value = '0'; sel.prepend(opt); }
+  if (opt) { opt.textContent = has ? (state.asm.unit.label || 'Demo unit') : ''; opt.hidden = !has; }
+  if (state.asm) sel.value = String(state.asm.reps);
+}
+const pkgIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true });
+document.body.append(pkgIn);
+pkgIn.addEventListener('change', async () => {
+  const f = pkgIn.files[0]; if (!f) return;
+  try { await loadPackage(JSON.parse(await f.text())); }
+  catch (e) { status('Ready'); setWarnings([`Could not load ${f.name}: ${e.message}`]); }
+});
 
 // Each block of an imported framework: its molecule exactly as computed, connection points at the
 // cut linkage bonds (the * atoms), fittings along the crystal's own bond directions.
@@ -842,6 +1151,7 @@ function renderCif() {
     <div class="scale-row">Model scale <input type="number" data-act="cifscale" value="${C.scale}" min="1" step="0.5"> mm per Å</div>
     ${fw.crystalNet ? `<p class="hint">Molecules at ${C.scale} mm per Å; the framework itself (block positions and arms) is the crystal scaled by ${fmt(cifArmScale(), 1)} mm per Å${cifArmScale() > C.scale ? ', a little more so every magnet fitting clears its atoms' : ''}.</p>`
       : E ? `<p class="hint">Node centre to node centre: ${fmt(E, 0)} mm. Molecular models print best at 9–12 mm per Å; lower it for smaller pieces.</p>` : ''}
+    ${stackBox(fw.dim)}
     <button class="primary" data-act="cifbuild">Build model & parts</button>`);
   return html;
 }
@@ -903,13 +1213,23 @@ function assemble(netKey, mode, specs, crystalScale = null) {
     }
     nodes[label] = addPart(spec).id;
   }
+  // layer stacking (2D): posts with magnets, one print variant per way a block sits in the net
+  const partSlot = {};
+  for (const [l, id] of Object.entries(nodes)) partSlot[id] = 'v:' + l;
+  if (linker) partSlot[linker] = 'edge';
+  let stack = null;
+  if (an.dim === 2 && state.stack.on) {
+    stack = planStacking(an, nodes, linker);
+    for (const id of stack.extraParts) partSlot[id] = stack.slotOf[id];
+  }
   const prev = state.asm;
   if (selSlot) state.selected = selSlot === 'edge' ? linker : nodes[selSlot] ?? null;
   if (!state.parts.some(p => p.id === state.selected)) state.selected = null;
-  state.asm = { net: netKey, nodes, linker, reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  state.asm = { net: netKey, nodes, linker, partSlot, ...(stack ? { stack: stack.plan } : {}), reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  if (prev && prev.net === netKey && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
   if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
   else undoStack = [];
-  $('#asmReps').value = state.asm.reps;
+  syncRepsSelect();
   state.preview = null;
   state.view = 'assembly';
   save(); renderParts(); refreshView();
@@ -933,12 +1253,12 @@ function showBlock(spec, key) {
     if (bodies) viewer.showMeshes(bodies.map(b => ({ positions: b.positions, color: hexNum(b.color) })), { finish: state.style.finish, keepView });
     else viewer.showMesh(m.positions, hexNum(colorOf(colorKeyFor(spec, key))), { finish: state.style.finish, keepView });
     const b = m.bbox; const sz = [0, 1, 2].map(i => b.max[i] - b.min[i]);
-    $('#viewInfo').textContent = `${spec.name} — ${fmt(sz[0], 0)} × ${fmt(sz[1], 0)} × ${fmt(sz[2], 0)} mm · ${spec.arms.length} magnets · ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`;
+    $('#viewInfo').textContent = `${spec.name} — ${fmt(sz[0], 0)} × ${fmt(sz[1], 0)} × ${fmt(sz[2], 0)} mm · ${spec.arms.length + (spec.stack?.posts.length || 0)} magnets · ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`;
     setWarnings([...(spec.notes || []), ...checkSpec(spec, state.P)]);
   } catch (e) { console.error(e); setWarnings([`Could not build this block: ${e.message}`]); }
 }
 
-function refreshView() { drawView(); renderStylePanel(); }
+function refreshView() { drawView(); renderStylePanel(); renderPrintList(); }
 function drawView() {
   $$('#viewMode button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
   $('#repsWrap').style.display = state.view === 'assembly' ? '' : 'none';
@@ -968,12 +1288,14 @@ function renderParts() {
     const g = (s.kind === 'linker' ? 'linker' : `${s.arms.length}-c ${describeGeometry(s.arms.map(a => a.dir)).name}`) + (s.model ? ' · molecular model' : '');
     return `<li data-id="${p.id}" class="${p.id === state.selected && state.view === 'block' && !state.preview ? 'sel' : ''}">
       <span class="pname" title="${esc(s.name)}">${esc(s.name)}</span>
-      <span class="pmeta">${g} · ${describeArms(s)} · ${polTag(s.polarity)}</span>
+      <span class="pmeta">${g} · ${describeArms(s)} · ${polTag(s.polarity)}<span class="pcount" data-count-for="${p.id}"></span></span>
       <span class="pact">${s.model ? '<button data-act="3mf" title="Multicolor print: one part per color (3MF for PrusaSlicer, Bambu Studio, OrcaSlicer)">3MF</button>' : ''}<button data-act="stl" title="Download STL">STL</button><button data-act="del" title="Remove">✕</button></span>
     </li>`;
   }).join('');
+  fillPartCounts(printList());
 }
 $('#partsList').addEventListener('click', e => {
+  if (e.target.closest('.pcount')) return;
   const li = e.target.closest('li'); if (!li) return;
   const id = +li.dataset.id, part = state.parts.find(p => p.id === id), act = e.target.dataset.act;
   if (act === 'del') {
@@ -1061,8 +1383,75 @@ $('#dlAll').addEventListener('click', async () => {
 $('#clearParts').addEventListener('click', () => {
   if (!state.parts.length || !confirm('Remove all parts?')) return;
   state.parts = []; state.selected = null; state.asm = null; state.built = false;
-  $('#bom').innerHTML = '';
+  lastBomHint = '';
   save(); renderParts(); renderWizard(); refreshView();
+});
+
+// =====================================================================
+//  Print list: how many of each part, and magnets, to build the model on screen
+// =====================================================================
+let lastBomHint = '';
+/** Counts for the assembled model as it is now (cells, edits, stacked layers and print variants). */
+function printList() {
+  const a = state.asm;
+  if (!a) return null;
+  const an = net(a.net);
+  const patch = buildPatch(an, a.reps || 2, a.edits, a.reps === 0 ? a.unit : null);
+  const st = an.dim === 2 && a.stack ? a.stack : null;
+  const layers = st ? st.layers : 1, nP = st ? st.parities.length : 1;
+  const part = id => state.parts.find(p => p.id === id);
+  const rows = new Map();
+  const add = (id, pol) => {
+    const p = part(id); if (!p) return;
+    const k = `${id}|${pol}`;
+    if (!rows.has(k)) rows.set(k, { part: p, pol, count: 0, magnets: p.spec.arms.length + (p.spec.stack?.posts.length || 0) });
+    rows.get(k).count++;
+  };
+  for (let k = 0; k < layers; k++) {
+    const par = k % nP;
+    for (const v of patch.verts) add((st && st.nodeVar[`${v.i}|${par}`]) || a.nodes?.[v.type], !a.linker && v.color === 1 ? 'S' : 'N');
+    if (a.linker) for (const [pa, pb] of patch.edges) add((st && st.linkVar[`${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || a.linker, 'S');
+  }
+  const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol));
+  const reps = a.reps || 2;
+  return {
+    rows: list,
+    prints: list.reduce((n, r) => n + r.count, 0),
+    magnets: list.reduce((n, r) => n + r.count * r.magnets, 0),
+    scope: `${a.reps === 0 && a.unit ? (a.unit.label || 'demo unit') : an.dim === 3 ? `${reps}×${reps}×${reps} cells` : `${reps}×${reps} cells`}${st ? `, ${layers} layer${layers === 1 ? '' : 's'}` : ''}${editCount() ? ', with your edits' : ''}`,
+  };
+}
+function renderPrintList() {
+  const el = $('#bom'), L = printList();
+  if (!L || !L.rows.length) { el.innerHTML = ''; fillPartCounts(null); return; }
+  el.innerHTML = `<div class="bomhead"><b>To build the model on screen</b><button class="ghost small" id="copyList" title="Copy this list as text">Copy</button></div>
+    <span class="hint">${L.scope}</span>
+    <table><tr><th>Print</th><th>Pole</th><th class="num">Magnets each</th><th class="num">Number</th></tr>
+    ${L.rows.map(r => `<tr><td>${esc(r.part.spec.name)}</td><td>${polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
+    <tr class="tot"><td>Prints in all</td><td></td><td></td><td class="num">${L.prints}</td></tr>
+    <tr class="tot"><td>Magnets in all</td><td></td><td></td><td class="num">${L.magnets}</td></tr></table>
+    ${lastBomHint ? `<div class="hint">${lastBomHint}</div>` : ''}`;
+  fillPartCounts(L);
+  // the totals stay in sight above the model, whatever the window layout
+  if (state.view === 'assembly') $('#viewInfo').textContent += ` · ${L.prints} prints, ${L.magnets} magnets`;
+}
+/** "× n" on each part in the parts list. */
+function fillPartCounts(L) {
+  const n = {};
+  for (const r of L?.rows || []) n[r.part.id] = (n[r.part.id] || 0) + r.count;
+  $$('#partsList .pcount').forEach(s => { const c = n[s.dataset.countFor]; s.textContent = c ? ` · print × ${c}` : ''; });
+}
+function printListText() {
+  const L = printList(); if (!L) return '';
+  const w = Math.max(...L.rows.map(r => r.part.spec.name.length), 14);
+  return [`Reticublox print list (${L.scope})`, '',
+    ...L.rows.map(r => `${r.part.spec.name.padEnd(w)}  ${r.pol}-out  ${String(r.magnets).padStart(2)} magnets each  x ${r.count}`),
+    '', `${'Prints in all'.padEnd(w)}  ${L.prints}`, `${'Magnets in all'.padEnd(w)}  ${L.magnets}`].join('\n');
+}
+$('#bom').addEventListener('click', async e => {
+  if (e.target.id !== 'copyList') return;
+  try { await navigator.clipboard.writeText(printListText()); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); }
+  catch { e.target.textContent = 'Copy failed'; }
 });
 
 /** What the assembly preview needs to draw a molecular model: atoms, bonds, and each arm's atom + tip. */
@@ -1094,36 +1483,39 @@ function showAssembly() {
     bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.positions, color: hexNum(b.color) })) : null,
   } : {};
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
-  const patch = buildPatch(an, a.reps || 2, a.edits);
+  // stacked layers: each site's print variant, turned in the plane by the site's turn
+  const st = an.dim === 2 && a.stack ? a.stack : null;
+  const variantLook = {};
+  const nodeVariant = (label, id) => {
+    const p = part(id); if (!p) return nodeLook[label];
+    return (variantLook[id] ??= { ...nodeLook[label], partId: id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) });
+  };
+  const patch = buildPatch(an, a.reps || 2, a.edits, a.reps === 0 ? a.unit : null);
   if (!Object.keys(nodeLook).length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
   const linkLen = lp ? reach(lp.spec.arms[0]) + reach(lp.spec.arms[1]) : 0;
   // a crystal net is in Å, scaled as a whole; a library net has unit edges, scaled by the arm lengths
   const t0 = an.net.verts[0].t, t1 = an.net.verts[an.nbrs[0][0].j].t;
   const E = an.crystal ? (a.k || 10) : (nodeLook[t0]?.arm ?? 0) + (nodeLook[t1]?.arm ?? 0) + linkLen;
   viewer.onPick = state.editing ? editPick : null;
-  viewer.showAssembly(patch, {
+  const linkerLook = lp ? { len: linkLen, rod: lp.spec.shape === 'straight' && !lp.spec.flanged ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null;
+  const linkVariant = id => { const p = part(id); return p ? (variantLook[id] ??= { ...linkerLook, partId: id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) }) : linkerLook; };
+  const stackLook = st ? {
+    layers: Array.from({ length: Math.max(1, st.layers) }, (_, k) => ({ k, parity: k % st.parities.length, off: [st.shift[0] * (st.register === 'zigzag' ? k % 2 : k), st.shift[1] * (st.register === 'zigzag' ? k % 2 : k), k * st.spacing] })),
+    h: st.spacing / 2, parities: st.parities,
+    node: (v, L) => { const id = st.nodeVar[`${v.i}|${L.parity}`]; return id ? nodeVariant(v.type, id) : nodeLook[v.type]; },
+    nodeRot: v => (st.nodeTurn[v.i] != null && st.nodeVar[`${v.i}|0`] ? rotZ(st.nodeTurn[v.i]) : null),
+    link: (d, L) => { const id = st.linkVar[`${dirKey(d)}|${L.parity}`]; return id ? linkVariant(id) : linkerLook; },
+    linkRot: d => (st.linkTurn[dirKey(d)] != null && st.linkVar[`${dirKey(d)}|0`] ? rotZ(st.linkTurn[dirKey(d)]) : null),
+  } : null;
+  viewer.showAssembly(patch, { stack: stackLook,
     edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
-    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' && !lp.spec.flanged ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null,
+    linker: linkerLook,
     finish: state.style.finish, keepView,
   });
   setWarnings([]);
-  const counts = {};
-  let magnets = 0;
-  for (const v of patch.verts) {
-    const nl = nodeLook[v.type]; if (!nl) continue;
-    const pol = !lp && v.color === 1 ? 'S' : 'N';
-    const key = `${part(nl.partId).spec.name}|${pol}`;
-    counts[key] = (counts[key] || 0) + 1;
-    magnets += an.types[v.type].cn;
-  }
-  if (lp) magnets += patch.edges.length * 2;
-  const reps = a.reps || 2;
-  $('#bom').innerHTML = `<b>Bill of materials</b> <span class="hint">(${an.dim === 3 ? `${reps}×${reps}×${reps}` : `${reps}×${reps}`} cells)</span>
-    <table>${Object.entries(counts).map(([k, n]) => { const [nm, pol] = k.split('|'); return `<tr><td>${esc(nm)}</td><td>${polTag(pol)}</td><td>× ${n}</td></tr>`; }).join('')}
-    ${lp ? `<tr><td>${esc(lp.spec.name)}</td><td>${polTag('S')}</td><td>× ${patch.edges.length}</td></tr>` : ''}
-    <tr><td>Magnets</td><td></td><td>× ${magnets}</td></tr></table>
-    <div class="hint">${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : `Edge (centre–centre) ${fmt(E, 0)} mm.`} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}</div>`;
+  // notes for the print list (the list itself is computed from the model: see printList)
+  lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : `Edge (centre–centre) ${fmt(E, 0)} mm.`} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
   $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
   renderEditBar(patch);
 }
@@ -1239,6 +1631,7 @@ function colorKeyFor(spec, partKey) {
   const id = partKey && +String(partKey).replace('part', '');
   let k = null;
   if (id && state.asm) {
+    if (state.asm.partSlot?.[id]) k = state.asm.partSlot[id];
     if (state.asm.linker === id) k = 'edge';
     for (const [l, pid] of Object.entries(state.asm.nodes || {})) if (pid === id) k = 'v:' + l;
   }
@@ -1337,7 +1730,7 @@ function rebuildFromStyle(key) {
   keepView = true;
   try {
     buildModel(); // new parts and assembly
-    if (state.asm && reps) { state.asm.reps = reps; $('#asmReps').value = reps; }
+    if (state.asm && reps != null) { state.asm.reps = reps; syncRepsSelect(); }
     state.view = view;
     if (view === 'block' && state.asm) state.selected = key === 'edge' ? state.asm.linker : state.asm.nodes[key.slice(2)];
     save(); renderParts(); refreshView();
@@ -1399,7 +1792,7 @@ $('#viewMode').addEventListener('click', e => {
   if (W.net && !NETS[W.net]) Object.assign(W, freshWiz());
   renderWizard();
   renderParts();
-  if (state.asm) $('#asmReps').value = state.asm.reps;
+  syncRepsSelect();
   await initManifold();
   status('Loading chemistry toolkit…');
   state.view = state.asm ? 'assembly' : 'block';

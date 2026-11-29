@@ -451,8 +451,20 @@ function polar(deg) { const r = deg * Math.PI / 180; return clean([Math.cos(r), 
  * cell boundary and dangling nodes pruned. `edits` ({ add, del, cut }: added node keys, removed node
  * keys, removed linker keys) are the user's changes on top. Keys are 'a,b,c,i' (cell offset + vertex).
  */
-export function buildPatch(an, reps, edits = null) {
-  return patchFromKeys(an, baseKeys(an, reps), edits);
+export function buildPatch(an, reps, edits = null, unit = null) {
+  return patchFromKeys(an, unit ? unitKeys(an, unit) : baseKeys(an, reps), edits);
+}
+/**
+ * The nodes of one cage or unit: every vertex within `radius` (edge lengths) of `centre`
+ * (fractional coordinates of the net's cell), e.g. the 8 corners of a pcu cube.
+ */
+export function unitKeys(an, { centre, radius }) {
+  const c = frac2cart(an.cell, centre), keys = [];
+  const r = [-2, -1, 0, 1, 2], rz = an.dim === 2 ? [0] : r;
+  for (const a of r) for (const b of r) for (const z of rz) an.cart.forEach((p, i) => {
+    if (v3.len(v3.sub(v3.add(p, frac2cart(an.cell, [a, b, z])), c)) <= radius + 1e-6) keys.push(pkey(a, b, z, i));
+  });
+  return keys;
 }
 const pkey = (a, b, c, i) => `${a},${b},${c},${i}`;
 const nbrKeysOf = (an, k) => { const [a, b, c, i] = k.split(',').map(Number); return an.nbrs[i].map(n => pkey(a + n.off[0], b + n.off[1], c + n.off[2], n.j)); };

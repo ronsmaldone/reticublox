@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "COF-5 — one hexagonal pore",
+  "about": "COF-5: HHTP (hexahydroxytriphenylene) and 1,4-benzenediboronic acid (BDBA) joined by boronate esters in the hcb (honeycomb) net. This demo is one hexagonal pore of a layer: 6 HHTP and 6 BDBA. Turn on Layer stacking to stack pores (COF-5 stacks eclipsed, AA).",
+  "cls": "cof",
+  "dim": 2,
+  "net": "hcb",
+  "mode": "linker",
+  "scale": 6,
+  "slots": {
+    "v:A": {
+      "source": "molecule",
+      "preset": "2,3,6,7,10,11-Hexahydroxytriphenylene (HHTP)",
+      "style": "block"
+    },
+    "edge": {
+      "source": "molecule",
+      "preset": "1,4-Benzenediboronic acid (BDBA)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0,
+      0,
+      0
+    ],
+    "radius": 1.02,
+    "label": "one hexagonal pore"
+  }
+}

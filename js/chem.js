@@ -24,6 +24,8 @@ export const GROUPS = {
   boronic: { label: 'Boronic acid –B(OH)2 (boroxine/boronate COF)', smarts: '[BX3]([OX2H1])[OX2H1]', atom: 0, ext: 0.7, drop: true },
   pyridyl: { label: 'Pyridyl N (pillar / M–N)', smarts: '[nX2;r6]', atom: 0, ext: 1.0 },
   nitrile: { label: 'Nitrile –CN (triazine CTF)', smarts: '[CX2]#[NX1]', atom: 0, ext: 0.7, drop: true },
+  catechol: { label: 'Catechol diol (boronate ester COF)', smarts: '[OX2H1]-c:c-[OX2H1]', atoms: [0, 3], ext: 1.0 },
+  azole:   { label: 'Azole N (imidazolate ZIF / M–N)', smarts: '[#7;a;r5]', atom: 0, ext: 1.0 },
   manual:  { label: 'Click atoms in the drawing', smarts: null, ext: 0.5 },
 };
 
@@ -38,6 +40,7 @@ export const PRESETS = {
     'p-Terphenyl dicarboxylic acid (TPDC)': 'OC(=O)c1ccc(-c2ccc(-c3ccc(C(O)=O)cc3)cc2)cc1',
     '1,4-Benzenediboronic acid (BDBA)': 'OB(O)c1ccc(B(O)O)cc1',
     '4,4′-Bipyridine': 'c1cc(ccn1)-c1ccncc1',
+    '2-Methylimidazole (ZIF-8 linker)': 'Cc1ncc[nH]1',
     'Isophthalic acid (bent)': 'OC(=O)c1cccc(C(O)=O)c1',
     '2,6-Naphthalenedicarboxylic acid': 'OC(=O)c1ccc2cc(C(O)=O)ccc2c1',
   },
@@ -49,10 +52,12 @@ export const PRESETS = {
     'Trimesic acid (BTC)': 'OC(=O)c1cc(cc(c1)C(O)=O)C(O)=O',
     'BTB (benzene-tribenzoic acid)': 'OC(=O)c1ccc(cc1)-c1cc(cc(c1)-c1ccc(cc1)C(O)=O)-c1ccc(cc1)C(O)=O',
     '1,3,5-Tris(4-aminophenyl)triazine (TAPT)': 'Nc1ccc(cc1)-c1nc(nc(n1)-c1ccc(N)cc1)-c1ccc(N)cc1',
+    '2,3,6,7,10,11-Hexahydroxytriphenylene (HHTP)': 'Oc1cc2c3cc(O)c(O)cc3c3cc(O)c(O)cc3c2cc1O',
   },
   'Nodes (4-c)': {
     'Tetrakis(4-aminophenyl)methane (TAM, tetrahedral)': 'Nc1ccc(cc1)C(c1ccc(N)cc1)(c1ccc(N)cc1)c1ccc(N)cc1',
     'Tetrakis(4-formylphenyl)methane (tetrahedral)': 'O=Cc1ccc(cc1)C(c1ccc(C=O)cc1)(c1ccc(C=O)cc1)c1ccc(C=O)cc1',
+    'Tetrakis(4-dihydroxyborylphenyl)methane (TBPM, tetrahedral)': 'OB(O)c1ccc(cc1)C(c1ccc(cc1)B(O)O)(c1ccc(cc1)B(O)O)c1ccc(cc1)B(O)O',
     'Tetrakis(4-aminophenyl)ethylene (ETTA)': 'Nc1ccc(cc1)C(c1ccc(N)cc1)=C(c1ccc(N)cc1)c1ccc(N)cc1',
     '1,3,6,8-Tetrakis(4-formylphenyl)pyrene (TFPPy)': 'O=Cc1ccc(cc1)-c1cc(-c2ccc(C=O)cc2)c2ccc3c(cc(-c4ccc(C=O)cc4)c4ccc1c2c34)-c1ccc(C=O)cc1',
     'Tetrakis(4-aminophenyl)porphyrin (TAPP)': 'Nc1ccc(cc1)-c1c2ccc(n2)c(-c2ccc(N)cc2)c2ccc([nH]2)c(-c2ccc(N)cc2)c2ccc(n2)c(-c2ccc(N)cc2)c2ccc1[nH]2',
@@ -87,6 +92,7 @@ export const SBUS = {
   'Zr₆O₄(OH)₄(CO₂)₁₂ — UiO-66 (12-c cuboctahedral)': { geom: 'cuboctahedral', r: 4.5, el: 'Zr' },
   'Zr₆ cluster, 8-c (cubic, e.g. NU-1000 type)': { geom: 'cubic', r: 4.5, el: 'Zr' },
   'Tetrahedral metal / C / Si centre (4-c)': { geom: 'tetrahedral', r: 1.6, el: 'Si' },
+  'Zn²⁺ tetrahedral — ZIF-8 (4-c, to imidazolate N)': { geom: 'tetrahedral', r: 2.0, el: 'Zn' },
 };
 
 /**
@@ -236,16 +242,18 @@ export function findConnections(mm, groupKey) {
   try {
     const raw = JSON.parse(mm.rdmol.get_substruct_matches(q) || '[]');
     // MinimalLib returns "{}" when nothing matches
-    res = (Array.isArray(raw) ? raw : []).map(m => ({ atom: m.atoms[g.atom] }));
+    res = (Array.isArray(raw) ? raw : []).map(m => g.atoms
+      ? { atom: m.atoms[g.atoms[0]], atoms: g.atoms.map(k => m.atoms[k]) } // forked: e.g. both O of a catechol
+      : { atom: m.atoms[g.atom] });
   } finally { q.delete(); }
-  // de-duplicate
+  // de-duplicate (a forked group matches once each way round)
   const s = new Set();
-  return res.filter(r => (s.has(r.atom) ? false : (s.add(r.atom), true)));
+  return res.filter(r => { const k = (r.atoms || [r.atom]).slice().sort((a, b) => a - b).join(); return s.has(k) ? false : (s.add(k), true); });
 }
 
 export function autoDetectGroup(mm) {
   if (mm.atoms.some(a => ['R#', 'R', '*', 'A', 'Q'].includes(a.el))) return 'dummy';
-  for (const k of ['cooh', 'cho', 'nh2', 'boronic', 'nitrile', 'pyridyl']) {
+  for (const k of ['cooh', 'cho', 'nh2', 'boronic', 'catechol', 'nitrile', 'pyridyl', 'azole']) {
     if (findConnections(mm, k).length >= 2) return k;
   }
   return 'manual';

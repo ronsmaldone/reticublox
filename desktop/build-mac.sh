@@ -40,8 +40,8 @@ rm -f "$OUTDIR/version"
 RES="$APP/Contents/Resources"
 rm -f "$RES/default_app.asar"
 mkdir -p "$RES/app"
-cp -R "$ROOT/index.html" "$ROOT/css" "$ROOT/js" "$ROOT/vendor" "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/app/"
-cp "$HERE/main.cjs" "$HERE/package.json" "$RES/app/"
+cp -R "$ROOT/index.html" "$ROOT/css" "$ROOT/js" "$ROOT/vendor" "$ROOT/examples" "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/app/"
+cp "$HERE/main.cjs" "$HERE/preload.cjs" "$HERE/package.json" "$RES/app/"
 cp "$HERE/icon.icns" "$RES/electron.icns"
 
 # name, identity and executable

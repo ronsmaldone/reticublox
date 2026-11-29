@@ -1,0 +1,32 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "COF-300 — one adamantane cage",
+  "about": "COF-300: tetrahedral TAM (tetrakis(4-aminophenyl)methane) and terephthalaldehyde joined by imines in the dia (diamond) net. This demo is one adamantane cage: 10 TAM and 12 linkers. (The real COF-300 has five of these diamond nets woven through each other.)",
+  "cls": "cof",
+  "dim": 3,
+  "net": "dia",
+  "mode": "linker",
+  "scale": 6,
+  "slots": {
+    "v:A": {
+      "source": "molecule",
+      "preset": "Tetrakis(4-aminophenyl)methane (TAM, tetrahedral)",
+      "style": "block"
+    },
+    "edge": {
+      "source": "molecule",
+      "preset": "Terephthalaldehyde (PDA-CHO)",
+      "style": "block"
+    }
+  },
+  "unit": {
+    "centre": [
+      0,
+      0,
+      0.5
+    ],
+    "radius": 1.175,
+    "label": "one adamantane cage"
+  }
+}
