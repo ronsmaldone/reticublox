@@ -6,7 +6,9 @@
 //   hubRadius: number | 0,            // sphere at the centre (mm), 0 = none
 //   arms: [{ dir:[x,y,z] (unit), length: mm from centre to magnet face,
 //            bulges: [{ t: mm from centre, r: mm }] }],
-//   polarity: 'N' | 'S'               // which magnet pole faces outwards
+//   polarity: 'N' | 'S',              // which magnet pole faces outwards
+//   shape: 'hub' | 'sphere'           // nodes: hub + arms (default), or one ball with a facet per magnet
+//        | 'rings' | 'straight'       // linkers: ring bulges (default), or a plain round rod
 // }
 import Module from '../vendor/manifold.js';
 import { v3 } from './nets.js';
@@ -28,7 +30,6 @@ export const DEFAULT_PRINT = {
   magnetDiameter: 6.0, // mm
   magnetThickness: 3.0,// mm
   clearance: 0.15,     // mm added to pocket radius and depth
-  flatBase: 0.7,       // mm shaved off the underside of planar blocks (0 = off)
   atomRadius: 5.5,     // mm, atom spheres in molecular models (bonds use the rod radius)
   segments: 64,
 };
@@ -52,7 +53,9 @@ export function checkSpec(spec, P) {
   if (P.flareLength < P.magnetThickness + P.clearance + 1)
     w.push('Flare is shorter than the magnet pocket — increase flare length.');
   const hub = spec.hubRadius || P.rodRadius;
-  if (spec.model) {
+  if (spec.shape === 'sphere' || spec.shape === 'straight') {
+    // no thin rods or flares to check
+  } else if (spec.model) {
     spec.arms.forEach((a, i) => {
       for (const A of fitAtoms(spec.model, i)) {
         const f = v3.len(v3.sub(armTip(a, a.length - P.flareLength), A.p));
@@ -70,12 +73,11 @@ export function checkSpec(spec, P) {
       if (b.t + b.r > a.length - P.flareLength * 0.4) w.push(`A bulge on arm ${i + 1} overlaps the magnet flare.`);
     }
   });
-  if (isPlanar(spec) && P.flatBase > 0 && !spec.model) {
-    const floor = P.rodRadius - P.flatBase;
-    if (floor < pocketR + 0.6) w.push(`Flat-base cut (${P.flatBase} mm) would thin or open the magnet pocket floor. Use ≤ ${Math.max(0, P.rodRadius - pocketR - 0.6).toFixed(1)} mm, or a thicker rod.`);
-  }
-  if (spec.model && !isPlanar(spec) && flatCutZ(spec, P) !== null) w.push('Flat molecule: prints lying flat without supports; the magnet fittings tilt slightly to meet the net.');
-  else if (!isPlanar(spec)) w.push(spec.model ? '3D molecular model: print with tree supports.' : '3D block: print with supports (tree supports work well). One arm points straight up.');
+  // no piece has a flat side: everything is round all over
+  if (roundLinker(spec)) w.push('Linker prints standing on one magnet end: round all over, no flat side.');
+  else if (spec.shape === 'sphere') w.push('Sphere node: round all over (no flat side). Print with tree supports, or a brim if no magnet points down.');
+  else if (isPlanar(spec) || layFlat(spec)) w.push(spec.model ? 'Flat molecule: prints lying flat, round underside (no flat side). Use a brim; the magnet fittings point level or upwards.' : 'Planar block: prints lying flat, round underside (no flat side). Use a brim, or light supports under the arms.');
+  else w.push(spec.model ? '3D molecular model: print with tree supports.' : '3D block: print with supports (tree supports work well). One arm points straight up.');
   return w;
 }
 
@@ -90,31 +92,22 @@ export const isPlanar = spec => spec.arms.every(a => Math.abs(a.dir[2]) < 1e-3 &
   (!spec.model || spec.model.atoms.every(a => Math.abs(a.p[2]) < 1e-3));
 
 /**
- * Height of the flat-base cut, or null if the piece can't lie flat. Blocks: planar ones only.
- * Molecular models: whenever every atom lies in one horizontal plane (a flat molecule) and the cut
- * leaves every magnet pocket closed, even if the fittings tilt out of that plane (BTC in tbo).
+ * How a flat molecular model lies on the plate: { flip } (flip = turn it over so tilted fittings
+ * point up), or null if its atoms don't all lie in one horizontal plane. No piece is cut flat.
  */
-export function flatCutZ(spec, P) {
-  const r = flatPrint(spec, P);
-  return r ? r.cut : null;
-}
-/** { cut, flip }: flip = print upside down (rotate 180° about x) so tilted fittings point up. */
-export function flatPrint(spec, P) {
-  if (P.flatBase <= 0) return null;
-  if (!spec.model) return isPlanar(spec) ? { cut: -(P.rodRadius - P.flatBase), flip: false } : null;
+export function layFlat(spec) {
+  if (!spec.model || roundLinker(spec)) return null;
   const zs0 = spec.model.atoms.map(a => a.p[2]);
   if (Math.max(...zs0) - Math.min(...zs0) > 1e-3) return null;
-  const flip = spec.arms.reduce((t, a) => t + armTip(a)[2], 0) < zs0[0] * spec.arms.length - 1e-6;
-  const sg = flip ? -1 : 1;
-  const z0 = sg * zs0[0];
-  const cut = z0 - (P.rodRadius - P.flatBase);
-  const pocketR = P.magnetDiameter / 2 + P.clearance, pocketH = P.magnetThickness + P.clearance;
-  for (const a of spec.arms) {
-    const rad = pocketR * Math.sqrt(Math.max(0, 1 - a.dir[2] ** 2));
-    if (Math.min(sg * armTip(a)[2], sg * armTip(a, a.length - pocketH)[2]) - rad < cut + 0.6) return null;
-  }
-  return { cut, flip };
+  return { flip: spec.arms.reduce((t, a) => t + armTip(a)[2], 0) < zs0[0] * spec.arms.length - 1e-6 };
 }
+
+/** Generic and drawn-molecule linkers (not molecular models) print standing up, round all over. */
+export const roundLinker = spec => spec.kind === 'linker' && !spec.model;
+/** Sphere node: the ball through the rim of every magnet facet (facet radius = flare radius). */
+export const sphereRadius = (spec, P) => Math.hypot(Math.min(...spec.arms.map(a => a.length)), effectiveFlareRadius(P));
+/** Straight linker rod: as thin as the rod setting allows, with at least a 1 mm wall round the magnet. */
+export const straightRadius = P => Math.max(P.rodRadius, P.magnetDiameter / 2 + P.clearance + 1.0);
 
 /** Atoms a fitting starts from: one connection atom, or several metals bridged by one carboxylate. */
 export const fitAtoms = (model, k) => [].concat(model.fittings[k]).map(i => model.atoms[i]);
@@ -123,14 +116,28 @@ export const fitAtoms = (model, k) => [].concat(model.fittings[k]).map(i => mode
 export const atomRadius = (el, P) => (P.atomRadius ?? 5.5) * (['C', 'N', 'O', 'B', 'F', 'H'].includes(el) ? 1 : 1.15);
 
 /** Build the printable solid. Returns a Manifold (caller owns it). */
-export function buildSolid(spec, P) {
+/** The printable solid. inPlace: keep it in the spec's frame (centre at the origin, arms along their
+ *  net directions) instead of turning it for printing: used to place exact parts in the assembly. */
+export function buildSolid(spec, P, { inPlace = false } = {}) {
   const { Manifold } = wasm;
   const seg = P.segments;
   const flareR = effectiveFlareRadius(P);
   const pocketR = P.magnetDiameter / 2 + P.clearance;
   const pocketH = P.magnetThickness + P.clearance;
   const parts = [];
-  if (spec.model) return finish(buildModelParts(spec, P, parts, seg, flareR), spec, P, pocketR, pocketH, seg);
+  if (spec.model) return finish(buildModelParts(spec, P, parts, seg, flareR), spec, P, pocketR, pocketH, seg, inPlace);
+  if (spec.shape === 'sphere') {
+    // one ball, flattened where each magnet sits so a linker end seats flush
+    let ball = Manifold.sphere(sphereRadius(spec, P), Math.max(seg, 64));
+    for (const a of spec.arms) { const t = ball.trimByPlane(v3.mul(a.dir, -1), -a.length); ball.delete(); ball = t; }
+    return finish([ball], spec, P, pocketR, pocketH, seg, inPlace);
+  }
+  if (spec.shape === 'straight') {
+    // a plain rod from magnet face to magnet face
+    const [a0, a1] = spec.arms;
+    parts.push(Manifold.cylinder(a0.length + a1.length, straightRadius(P), straightRadius(P), seg).transform(alignZ(a0.dir, armTip(a1))));
+    return finish(parts, spec, P, pocketR, pocketH, seg, inPlace);
+  }
 
   parts.push(Manifold.sphere(Math.max(spec.hubRadius || 0, P.rodRadius), seg));
   for (const arm of spec.arms) {
@@ -141,7 +148,7 @@ export function buildSolid(spec, P) {
     parts.push(Manifold.cylinder(arm.length - straight, P.rodRadius, flareR, seg).transform(alignZ(arm.dir, flareStart)));
     for (const b of arm.bulges) parts.push(Manifold.sphere(b.r, seg).translate(v3.mul(arm.dir, b.t)));
   }
-  return finish(parts, spec, P, pocketR, pocketH, seg);
+  return finish(parts, spec, P, pocketR, pocketH, seg, inPlace);
 }
 
 /** Molecular model: atom spheres, bond rods, and a rod + flare from each connection atom to its arm tip. */
@@ -168,8 +175,8 @@ function buildModelParts(spec, P, parts, seg, flareR) {
   return parts;
 }
 
-/** Union the parts, cut the magnet pockets, flatten the base of planar pieces, sit on z = 0. */
-function finish(parts, spec, P, pocketR, pocketH, seg) {
+/** Union the parts, cut the magnet pockets, orient for printing, sit on z = 0. */
+function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   const { Manifold } = wasm;
   let solid = Manifold.union(parts);
   parts.forEach(p => p.delete());
@@ -181,14 +188,17 @@ function finish(parts, spec, P, pocketR, pocketH, seg) {
   pockets.forEach(p => p.delete());
   let s2 = solid.subtract(pocketU);
   solid.delete(); pocketU.delete(); solid = s2;
+  if (inPlace) return solid;
 
-  // flat base for pieces that lie flat
-  const fp = flatPrint(spec, P);
-  if (fp) {
-    if (fp.flip) { s2 = solid.rotate([180, 0, 0]); solid.delete(); solid = s2; }
-    s2 = solid.trimByPlane([0, 0, 1], fp.cut);
+  // linkers stand on one magnet end (first arm up)
+  if (roundLinker(spec)) {
+    const z = v3.norm(spec.arms[0].dir), h = Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const x = v3.norm(v3.cross(h, z)), y = v3.cross(z, x);
+    s2 = solid.transform([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1]); // inverse of alignZ
     solid.delete(); solid = s2;
   }
+  // flat molecules lie on the plate with their fittings level or tilted up (no flat cut)
+  if (layFlat(spec)?.flip) { s2 = solid.rotate([180, 0, 0]); solid.delete(); solid = s2; }
   // sit on the build plate
   const bb = solid.boundingBox();
   s2 = solid.translate([0, 0, -bb.min[2]]);
@@ -239,16 +249,18 @@ export function spacedBulges(count, t0, t1, r) {
 }
 
 /** Generic node from a set of unit directions. */
-export function makeNodeSpec({ name, dirs, armLength, hubRadius, bulgesPerArm = 0, bulgeRadius, polarity = 'N', flareLength }) {
+export function makeNodeSpec({ name, dirs, armLength, hubRadius, bulgesPerArm = 0, bulgeRadius, polarity = 'N', flareLength, shape = 'hub' }) {
+  const sphere = shape === 'sphere';
   return {
-    name, kind: 'node', hubRadius, polarity,
-    arms: dirs.map(d => ({ dir: d, length: armLength, bulges: spacedBulges(bulgesPerArm, hubRadius, armLength - flareLength, bulgeRadius) })),
+    name, kind: 'node', hubRadius, polarity, shape,
+    arms: dirs.map(d => ({ dir: d, length: armLength, bulges: sphere ? [] : spacedBulges(bulgesPerArm, hubRadius, armLength - flareLength, bulgeRadius) })),
   };
 }
 
 /** Straight ditopic linker of total magnet-face-to-face length L with n ring bulges. */
-export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity = 'S', spacing }) {
+export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity = 'S', spacing, shape = 'rings' }) {
   const half = length / 2;
+  if (shape === 'straight') rings = 0;
   // ring centres spaced like a para-oligophenylene: `spacing` mm apart, centred on the middle
   const sp = spacing ?? Math.min(bulgeRadius * 2.2, length / (rings + 1));
   const ts = [];
@@ -258,5 +270,5 @@ export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity 
     dir: [sign, 0, 0], length: half,
     bulges: ts.filter(t => sign * t > 1e-6).map(t => ({ t: Math.abs(t), r: bulgeRadius })),
   });
-  return { name, kind: 'linker', hubRadius: centre ? bulgeRadius : 0, polarity, arms: [arm(1), arm(-1)] };
+  return { name, kind: 'linker', hubRadius: centre ? bulgeRadius : 0, polarity, shape, arms: [arm(1), arm(-1)] };
 }

@@ -47,7 +47,7 @@ function selfTest(win) {
         const chem = await import('./js/chem.js'), geo = await import('./js/geometry.js'), imp = await import('./js/import3d.js');
         const mm = chem.parseMolecule('OC(=O)c1cc(C(O)=O)cc(C(O)=O)c1');
         const g = chem.autoDetectGroup(mm);
-        const P = { flareLength: 10, rodRadius: 3, flareRadius: 5, hubRadius: 6, atomRadius: 5.5, magnetDiameter: 6, magnetThickness: 3, clearance: 0.15, flatBase: 0.8, segments: 32, bulgeRadius: 6 };
+        const P = { flareLength: 10, rodRadius: 3, flareRadius: 5, hubRadius: 6, atomRadius: 5.5, magnetDiameter: 6, magnetThickness: 3, clearance: 0.15, segments: 32, bulgeRadius: 6 };
         const spec = chem.sbuModelSpec('Cu₂/Zn₂ paddlewheel (4-c square)', { scale: 10, P });
         const s = geo.buildSolid(spec, P); const solid = s.decompose().length + ' shell(s), genus ' + s.genus(); s.delete();
         const xyz = '3\\nwater-free test\\nC 0 0 0\\nO 1.21 0 0\\nC -0.7 1.2 0.3\\n';

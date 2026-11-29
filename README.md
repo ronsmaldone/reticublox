@@ -56,6 +56,16 @@ The left panel walks you through four steps. Each finished step collapses to a o
    - Every card says whether its block fits the net. For molecules and SBUs, **Arm directions → Match the net** (the default) snaps the arms onto the net's exact angles. The molecule still sets the arm lengths and ring bulges.
    - Press **Build model & parts**. This makes the parts list, the assembled 3D preview, and a bill of materials with magnet polarities.
 
+## Block styles (generic blocks)
+Each generic card in **Build from scratch** has a **Style** choice:
+
+| Block | Styles |
+|---|---|
+| Node | **Hub & arms**: a hub sphere with rods, optional ring bulges and flared magnet ends.<br>**Sphere**: one ball with a small flat facet and magnet at each connection, for ball-and-stick models. Its size is set by "Centre → magnet face" (16 mm gives a 35 mm ball). |
+| Linker | **Ring bulges**: a rod with one bulge per aromatic ring.<br>**Straight rod**: a plain round rod with a magnet flush in each end. |
+
+No block has a flat side: every piece is round all over. Linkers print standing on one magnet end. Planar nodes and flat molecular models print lying flat on their round underside (use a brim). Sphere nodes and 3D pieces print with tree supports.
+
 ## How molecules become blocks
 - **Arm length** is the distance from the core centre to the point of extension, plus an *extension*. The extension is half of the bond made on assembly; for example, 0.64 Å for an imine. Scale is set in mm per Å (default 6).
 - **Bulges**: a ring whose centre lies on an arm becomes a sphere at that position. A ring at the centre becomes the hub.
@@ -64,7 +74,7 @@ The left panel walks you through four steps. Each finished step collapses to a o
 
 ## Molecular models
 Set a Molecule card's **Print as** to **Molecular model** to print the molecule itself as a stick model. You can still use Generic cards (and SBU cards) for the other parts, so molecules and topology blocks can be mixed in one model.
-- **Atoms** are spheres (*Atom radius* under Print settings, 5.5 mm by default; heavier atoms are 15% larger). **Bonds** are rods with the same radius as the block arms, so a flat molecule's underside is cut flat and prints without supports. Bond orders aren't shown and hydrogens are left out.
+- **Atoms** are spheres (*Atom radius* under Print settings, 5.5 mm by default; heavier atoms are 15% larger). **Bonds** are rods with the same radius as the block arms. No piece is cut flat: a flat molecule lies on its round underside (use a brim). Bond orders aren't shown and hydrogens are left out.
 - **Magnet fittings** replace the reactive groups. Each fitting is a rod and flared magnet socket, and it stands for the bond made on assembly:
   - imine C=N for aldehydes and amines;
   - B–O for boronic acids;
@@ -73,7 +83,7 @@ Set a Molecule card's **Print as** to **Molecular model** to print the molecule 
   - metal–carboxylate coordination for carboxylic acids.
 - Atoms that leave when the bond forms (the aldehyde O, the boronic acid OH groups, the nitrile N, `*` atoms) are greyed out in the drawing and not printed. Carboxylate O atoms stay, with the fitting between them where the metal binds.
 - **Arm directions → Match the net**: the magnet faces sit exactly where a generic block's would, so molecules, generic blocks and SBUs all fit together.
-  - **Flat (conjugated) molecules stay flat.** When the net's vertex is slightly pyramidal (BTC in tbo, 10°; TAPB in bor, 19.5°), the flat molecule sits a little off the vertex point, as it does in the real crystal. Only the magnet sockets tilt to meet the net's edges. The model still prints lying flat without supports: it's turned over so the sockets tilt upwards, and the pockets stay closed.
+  - **Flat (conjugated) molecules stay flat.** When the net's vertex is slightly pyramidal (BTC in tbo, 10°; TAPB in bor, 19.5°), the flat molecule sits a little off the vertex point, as it does in the real crystal. Only the magnet sockets tilt to meet the net's edges. The model still prints lying flat (round underside, use a brim): it's turned over so the sockets tilt upwards.
   - **A drawn sp³ centre (TAM, tetraphenylsilane) is opened up into a real tetrahedron.** Each arm is turned about the central atom. These models print with supports.
   - If a flat molecule can't reach the net (for example a square porphyrin in the rectangular *pts — tetrahedron kept ideal* variant), the card shows ⚠ and how far the fittings would have to bend.
 - Every fitting is long enough for its flare to clear its atom. Because of that, molecular arms are usually a little longer than the chemistry alone would give.
@@ -161,18 +171,23 @@ In bor's cubic cell, straight sticks can't make the triangle flat *and* the tetr
 
 The Assembly preview closes rings that cross the cell boundary and removes nodes that would hang by a single bond. The patch it shows, and its bill of materials, is therefore one connected model you can build.
 
+By default the preview shows the **exact parts**: each copy is the real printed mesh (flares, facets, bulges, magnet pockets), turned onto its place in the net, so you see the finished model before printing. Switch to **Simple** for a quick ball-and-rod sketch.
+
+**Save image** (top right of the 3D view) saves what you see, a block or the assembled model, as **PNG, TIFF, GIF or PDF** with a transparent background, cropped to the model. Choose 1×, 2× or 4× the on-screen size; 4× suits print figures. TIFF is tagged 300 dpi, and a PDF page is sized for 300 dpi. GIF transparency is on/off only, so edges are slightly jagged; use PNG or TIFF for slides and papers.
+
 ## Printing
-- Planar blocks get a thin flat cut on the underside and print without supports.
+- No block has a flat side. Planar blocks lie flat on their round underside; use a brim for adhesion.
 - 3D blocks (tetrahedral, octahedral and others) print with one arm pointing straight up. Use tree supports.
 
 ## Code map
 - `js/nets.js`: net library, edge detection, coordination checks, patch generation and bipartite colouring
-- `js/geometry.js`: solids using Manifold CSG (block rods, flares and bulges; molecular-model atoms, bonds and fittings; magnet pockets; flat base) and the STL writer
+- `js/geometry.js`: solids using Manifold CSG (block rods, flares and bulges; molecular-model atoms, bonds and fittings; magnet pockets; print orientation) and the STL writer
 - `js/chem.js`: RDKit.js parsing, ring and connection-group detection, molecule-to-block and molecule-to-model conversion, presets and SBUs
 - `js/import3d.js`: 3D file import (MOL/SDF, MOL2, XYZ, PDB, CIF with symmetry expansion), bond and bond-order perception; whole-framework import (cut the linkages, group the monomers, match the net)
 - `desktop/`: the Mac app (Electron shell, icon, build script)
 - `js/rot.js`: rotation helpers (matching a set of arm directions to a site in the net)
 - `js/viewer.js`: three.js viewer for single blocks and the assembled patch
+- `js/imageExport.js`: PNG, TIFF, GIF and PDF writers for **Save image** (transparent background)
 - `js/main.js`: the four-step builder, parts list, assembly preview and export
 
 To add a net, add an entry to `NETS` with its cell, vertex fractional coordinates and expected coordination numbers. At load time the app checks every vertex against those coordination numbers.

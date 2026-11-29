@@ -4,7 +4,7 @@
 // topology), Molecule (preset / SMILES / drawn) or SBU (metal cluster, MOFs only).
 import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from './nets.js';
 import {
-  initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip,
+  initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
   makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius,
 } from './geometry.js';
 import {
@@ -12,6 +12,7 @@ import {
   moleculeToBlock, chemBlockToSpec, sbuToSpec, sbuModelSpec, moleculeModelSpec, prepare3D, moleculeFromGraph,
 } from './chem.js';
 import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
+import { encodeImage, trimImage } from './imageExport.js';
 import { Viewer } from './viewer.js';
 
 const $ = s => document.querySelector(s);
@@ -43,6 +44,7 @@ const state = {
   builder: store.get('builder', 'scratch'), // 'scratch' (steps 1–4) | 'cif' (from a crystal structure)
   cif: store.get('cif', null),               // { name, fw, scale, sel }
   cifError: '',
+  asmLook: store.get('asmLook', 'exact'),     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
 const W = state.wiz;
 let nextId = Math.max(0, ...state.parts.map(p => p.id)) + 1;
@@ -51,7 +53,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -62,7 +64,9 @@ function ensurePrintable(spec) {
   if (spec.model) return spec; // molecular models size their fittings themselves
   const P = state.P;
   const notes = [];
-  const minLen = Math.max(spec.hubRadius || 0, P.rodRadius) + P.flareLength + 2;
+  const minLen = spec.shape === 'sphere' ? P.magnetThickness + P.clearance + 4 // pocket + floor inside the ball
+    : spec.shape === 'straight' ? P.magnetThickness + P.clearance + 2
+    : Math.max(spec.hubRadius || 0, P.rodRadius) + P.flareLength + 2;
   for (const a of spec.arms) {
     if (a.length < minLen) { notes.push(`Arm lengthened from ${fmt(a.length)} to ${fmt(minLen)} mm (printable minimum).`); a.length = minLen; }
     a.bulges = a.bulges.filter(b => b.t + b.r * 0.5 < a.length - P.flareLength * 0.5);
@@ -76,10 +80,10 @@ function restyle(spec) {
   if (spec.kind === 'linker' && spec.hubRadius) spec.hubRadius = P.bulgeRadius;
   for (const a of spec.arms) for (const b of a.bulges) b.r = P.bulgeRadius;
 }
-function meshFor(spec, key) {
-  const k = key + JSON.stringify(state.P);
+function meshFor(spec, key, inPlace = false) {
+  const k = key + (inPlace ? '@' : '') + JSON.stringify(state.P);
   if (key && meshCache.has(k)) return meshCache.get(k);
-  const solid = buildSolid(spec, state.P);
+  const solid = buildSolid(spec, state.P, { inPlace });
   const m = solidToMesh(solid);
   solid.delete();
   if (key) meshCache.set(k, m);
@@ -117,7 +121,7 @@ function slot(key) {
     : { source: 'generic', generic: { arm: null, bulges: 0 }, sbuGeom: 'net' };
   return W.slots[key];
 }
-const defaultArm = () => (W.mode === 'direct' ? 45 : 28);
+const defaultArm = (shape = 'hub') => (shape === 'sphere' ? 16 : W.mode === 'direct' ? 45 : 28);
 
 function getMol(key) {
   const s = slot(key);
@@ -139,8 +143,8 @@ function slotSpec(key) {
   try {
     if (s.source === 'generic') {
       spec = key === 'edge'
-        ? makeLinkerSpec({ name: `${W.net} linker (${s.generic.rings} ring${s.generic.rings === 1 ? '' : 's'})`, length: +s.generic.length, rings: +s.generic.rings, bulgeRadius: P.bulgeRadius })
-        : makeNodeSpec({ name: `${W.net} node${multi ? ' ' + label : ''} (${t.cn}-c)`, dirs: t.dirs, armLength: +(s.generic.arm ?? defaultArm()), hubRadius: P.hubRadius, bulgesPerArm: +s.generic.bulges, bulgeRadius: P.bulgeRadius, flareLength: P.flareLength });
+        ? makeLinkerSpec({ name: s.generic.shape === 'straight' ? `${W.net} linker (straight rod)` : `${W.net} linker (${s.generic.rings} ring${s.generic.rings === 1 ? '' : 's'})`, length: +s.generic.length, rings: +s.generic.rings, bulgeRadius: P.bulgeRadius, shape: s.generic.shape || 'rings' })
+        : makeNodeSpec({ name: `${W.net} node${multi ? ' ' + label : ''} (${t.cn}-c${s.generic.shape === 'sphere' ? ', sphere' : ''})`, dirs: t.dirs, armLength: +(s.generic.arm ?? defaultArm(s.generic.shape)), hubRadius: P.hubRadius, bulgesPerArm: +s.generic.bulges, bulgeRadius: P.bulgeRadius, flareLength: P.flareLength, shape: s.generic.shape || 'hub' });
     } else if (s.source === 'sbu') {
       if (!s.sbu) return { error: 'Choose a metal cluster.' };
       const fits = sbuCN(s.sbu) === t.cn;
@@ -218,7 +222,7 @@ function step2() {
   const card = (v, t, d) => `<button class="card ${W.dim === v ? 'on' : ''}" data-act="dim" data-v="${v}"><b>${t}</b><span>${d}</span></button>`;
   const ex = W.cls === 'mof' ? ['Cu₃(HHTP)₂', 'MOF-5, HKUST-1, UiO-66'] : ['COF-1, COF-5, TAPB–PDA', 'COF-300, COF-102, COF-105'];
   return stepShell(2, 'Dimensionality', W.dim ? `${W.dim}D` : '', `<div class="cards">
-    ${card(2, '2D', `Layers and sheets, e.g. ${ex[0]}. Blocks print flat without supports.`)}
+    ${card(2, '2D', `Layers and sheets, e.g. ${ex[0]}. Blocks print lying flat.`)}
     ${card(3, '3D', `Extended frameworks, e.g. ${ex[1]}. Non-planar nodes print with supports.`)}
   </div>`);
 }
@@ -303,11 +307,18 @@ function numField(label, path, value, attrs = '') {
 function editor(key, r) {
   const s = slot(key), t = slotInfo(key);
   if (s.source === 'generic') {
+    const shape = s.generic.shape || (key === 'edge' ? 'rings' : 'hub');
+    const styles = key === 'edge' ? [['rings', 'Ring bulges'], ['straight', 'Straight rod']] : [['hub', 'Hub & arms'], ['sphere', 'Sphere']];
+    const styleSeg = `<div class="lbl">Style</div><div class="seg small">${styles.map(([v, l]) => `<button data-act="gshape" data-v="${v}" class="${shape === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    if (key === 'edge' && shape === 'straight') return `${styleSeg}<div class="grid2">${numField('Length, magnet face to face <span class="unit">mm</span>', 'generic.length', s.generic.length, 'min="20" step="2"')}</div>
+         <p class="hint">A plain round rod, ${fmt(2 * straightRadius(state.P), 1)} mm thick, with a magnet flush in each end. Prints standing on one end: round all over, no supports.</p>`;
+    if (key !== 'edge' && shape === 'sphere') return `${styleSeg}<div class="grid2">${numField('Centre → magnet face <span class="unit">mm</span>', 'generic.arm', s.generic.arm ?? defaultArm('sphere'), 'min="8" step="1"')}</div>
+         <p class="hint">One ball, ${r?.spec ? fmt(2 * sphereRadius(r.spec, state.P), 0) : '–'} mm across, with a small flat facet and magnet at each connection, pointing exactly along the ${W.net} edges.</p>`;
     return key === 'edge'
-      ? `<div class="grid2">${numField('Length, magnet face to face <span class="unit">mm</span>', 'generic.length', s.generic.length, 'min="30" step="2"')}
+      ? `${styleSeg}<div class="grid2">${numField('Length, magnet face to face <span class="unit">mm</span>', 'generic.length', s.generic.length, 'min="30" step="2"')}
          ${numField('Rings (bulges)', 'generic.rings', s.generic.rings, 'min="0" max="6"')}</div>
          <p class="hint">A stand-in for any straight ditopic linker: one bulge per aromatic ring.</p>`
-      : `<div class="grid2">${numField('Arm length, centre → magnet <span class="unit">mm</span>', 'generic.arm', s.generic.arm ?? defaultArm(), 'min="15" step="1"')}
+      : `${styleSeg}<div class="grid2">${numField('Arm length, centre → magnet <span class="unit">mm</span>', 'generic.arm', s.generic.arm ?? defaultArm(), 'min="15" step="1"')}
          ${numField('Bulges per arm', 'generic.bulges', s.generic.bulges, 'min="0" max="3"')}</div>
          <p class="hint">Arms point exactly along the ${W.net} edges, so the model closes without strain.</p>`;
   }
@@ -407,6 +418,7 @@ $('#wizard').addEventListener('click', e => {
     case 'loadsmiles': loadSlotMolecule(key, el.closest('.row').querySelector('input').value, 'Custom molecule'); break;
     case 'draw': openDraw(key); return;
     case 'rmconn': toggleConn(key, +v); return;
+    case 'gshape': { const g = slot(key).generic; if (g.shape !== v && key !== 'edge') g.arm = null; g.shape = v; previewSlot(key); break; } // each node style has its own default size
     case 'clearconns': { const s = slot(key); if (s.mol) { s.mol.conns = []; s.mol.group = 'manual'; } previewSlot(key); break; }
     case 'import': importFor = key; fileIn.value = ''; fileIn.click(); return;
     case 'builder': state.builder = v; state.preview = null; if (v === 'cif' && state.cif?.sel != null) previewCif(state.cif.sel); else refreshView(); break;
@@ -824,6 +836,8 @@ function showBlock(spec, key) {
 function refreshView() {
   $$('#viewMode button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
   $('#repsWrap').style.display = state.view === 'assembly' ? '' : 'none';
+  $('#asmLook').style.display = state.view === 'assembly' ? '' : 'none';
+  $$('#asmLook button').forEach(b => b.classList.toggle('on', b.dataset.l === state.asmLook));
   if (state.view === 'assembly') return showAssembly();
   if (state.preview) return showBlock(state.preview, null);
   const p = state.parts.find(p => p.id === state.selected);
@@ -871,6 +885,24 @@ function downloadBlob(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+// picture of the 3D view: transparent background, cropped to the model
+$('#imgFmt').value = store.get('imgFmt', 'png');
+$('#imgScale').value = store.get('imgScale', '2');
+$('#imgFmt').addEventListener('change', e => store.set('imgFmt', e.target.value));
+$('#imgScale').addEventListener('change', e => store.set('imgScale', e.target.value));
+$('#saveImg').addEventListener('click', async () => {
+  const fmt = $('#imgFmt').value, scale = +$('#imgScale').value;
+  const sel = state.parts.find(p => p.id === state.selected);
+  const base = state.view === 'assembly' && state.asm
+    ? `${state.asm.net === 'cif' && state.cif ? state.cif.name : state.asm.net.replace('_t', '')}_assembly`
+    : sel && !state.preview ? sel.spec.name : 'reticublox_block';
+  status('Saving image…');
+  try {
+    const img = trimImage(viewer.capture(scale));
+    downloadBlob(await encodeImage(img, fmt), `${safeName(base)}.${fmt}`);
+    status(`Saved ${img.width} × ${img.height} ${fmt.toUpperCase()}`);
+  } catch (e) { status('Image failed: ' + e.message); }
+});
 const downloadSTL = part => downloadBlob(new Blob([stlBuffer(part)], { type: 'model/stl' }), fileName(part));
 $('#dlAll').addEventListener('click', async () => {
   if (!state.parts.length) return;
@@ -907,10 +939,13 @@ function showAssembly() {
   for (const t of Object.values(an.types)) {
     const p = part(a.nodes?.[t.label]);
     if (!p) continue;
-    nodeLook[t.label] = { arm: meanArm(p.spec), hub: p.spec.hubRadius, bulges: p.spec.arms[0].bulges.map(b => b.t), colour: NODE_COLOURS[i % 4], colourB: NODE_COLOURS_B[i % 4], partId: p.id, model: modelLook(p.spec) };
+    nodeLook[t.label] = { arm: meanArm(p.spec), hub: p.spec.hubRadius, sphere: p.spec.shape === 'sphere' ? sphereRadius(p.spec, state.P) : 0, bulges: p.spec.arms[0].bulges.map(b => b.t), colour: NODE_COLOURS[i % 4], colourB: NODE_COLOURS_B[i % 4], partId: p.id, model: modelLook(p.spec) };
     i++;
   }
   const lp = part(a.linker);
+  // exact view: the real printed parts (flares, facets, pockets), posed onto the net
+  const exactLook = p => state.asmLook === 'exact' ? { mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.dir) } : {};
+  for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
   const patch = buildPatch(an, a.reps || 2);
   if (!Object.keys(nodeLook).length || !patch.edges.length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
   const [, , ia, ib] = patch.edges[0];
@@ -920,7 +955,7 @@ function showAssembly() {
   viewer.showAssembly(patch, {
     edge: E, nodeLook, dim: an.dim, direct: !lp,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
-    linker: lp ? { len: linkLen, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), colour: LINKER_COLOUR, model: modelLook(lp.spec) } : null,
+    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), colour: LINKER_COLOUR, model: modelLook(lp.spec), ...exactLook(lp) } : null,
   });
   setWarnings([]);
   const counts = {};
@@ -941,6 +976,10 @@ function showAssembly() {
     <div class="hint">${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : `Edge (centre–centre) ${fmt(E, 0)} mm.`} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}</div>`;
   $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}`;
 }
+$('#asmLook').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.l === state.asmLook) return;
+  state.asmLook = b.dataset.l; save(); refreshView();
+});
 $('#asmReps').addEventListener('change', e => { if (state.asm) { state.asm.reps = +e.target.value; save(); refreshView(); } });
 
 function assemblyGuide() {
@@ -954,7 +993,7 @@ function assemblyGuide() {
     '  "N & S out": print this block twice as often as one colour class and fill half with N-out, half with S-out',
     '  magnets (counts in the bill of materials). Tip: stack all magnets in one column and mark the exposed face.',
     '  Press-fit, or add a drop of CA glue.', '',
-    'PRINTING: planar blocks and flat molecular models have a flat underside (no supports). 3D pieces print with tree supports.',
+    'PRINTING: no piece has a flat side. Linkers print standing on one magnet end; planar blocks and flat molecular models lie flat (use a brim); 3D pieces print with tree supports.',
     '  Molecular models: the magnet fittings stand for the bonds formed on assembly (imine, boronate, metal-carboxylate...).', '',
     'PARTS:', ...state.parts.map(p => `  - ${p.spec.name} [${p.spec.kind}, ${p.spec.arms.length} arms, ${p.spec.polarity}-out] ${describeArms(p.spec)}`),
     ...($('#bom').innerText ? ['', 'BILL OF MATERIALS:', $('#bom').innerText] : []),
@@ -966,7 +1005,7 @@ const PRINT_FIELDS = [
   ['rodRadius', 'Rod radius', 'mm'], ['flareRadius', 'Flare radius', 'mm'], ['flareLength', 'Flare length', 'mm'],
   ['hubRadius', 'Node hub radius', 'mm'], ['bulgeRadius', 'Ring bulge radius', 'mm'],
   ['magnetDiameter', 'Magnet diameter', 'mm'], ['magnetThickness', 'Magnet thickness', 'mm'],
-  ['clearance', 'Pocket clearance', 'mm'], ['flatBase', 'Flat-base cut', 'mm'], ['atomRadius', 'Atom radius (molecular models)', 'mm'], ['segments', 'Smoothness', 'segments'],
+  ['clearance', 'Pocket clearance', 'mm'], ['atomRadius', 'Atom radius (molecular models)', 'mm'], ['segments', 'Smoothness', 'segments'],
 ];
 $('#printForm').innerHTML = PRINT_FIELDS.map(([k, l, u]) =>
   `<label>${l} <span class="unit">${u}</span><input type="number" step="${k === 'segments' ? 8 : 0.05}" data-k="${k}" value="${state.P[k]}"></label>`).join('');

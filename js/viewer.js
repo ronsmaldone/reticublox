@@ -7,7 +7,7 @@ import { alignDirs, apply } from './rot.js';
 export class Viewer {
   constructor(host) {
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
@@ -86,7 +86,9 @@ export class Viewer {
   /**
    * Assembled patch.
    * patch: { verts:[{pos, dirs, type, colour}], edges:[[p,q]] } in net units (edge = 1)
-   * look: { edge: mm, nodeLook: {type: {arm, hub, bulges:[t], colour}}, linker: {len, bulges:[t]} | null, P }
+   * look: { edge: mm, nodeLook: {type: {arm, hub, bulges:[t], colour, mesh?, dirs?}}, linker: {len, bulges:[t], mesh?, dirs?} | null, P }
+   * mesh (exact view): the printable part's triangles in its own frame, arms along `dirs`; each copy is
+   * turned onto the net's edges. Without it, or if it can't be posed, the simple ball-and-rod sketch is drawn.
    */
   showAssembly(patch, look) {
     this.clear();
@@ -139,14 +141,33 @@ export class Viewer {
       const al = alignDirs(model.arms.map(a => a.dir), dirs, { up: [0, 0, 1] });
       return al && al.err < 0.2 ? al.R : null;
     };
+    // exact printed parts: one geometry per part, a posed copy per site
+    const geoms = new Map();
+    const exact = (positions, m, at, R) => {
+      if (!geoms.has(positions)) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        g.computeVertexNormals();
+        geoms.set(positions, g);
+      }
+      const det = R[0][0] * (R[1][1] * R[2][2] - R[1][2] * R[2][1]) - R[0][1] * (R[1][0] * R[2][2] - R[1][2] * R[2][0]) + R[0][2] * (R[1][0] * R[2][1] - R[1][1] * R[2][0]);
+      const mesh = new THREE.Mesh(geoms.get(positions), det < 0 ? mirrored(m) : m); // a mirror copy turns faces inside out
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.set(R[0][0], R[0][1], R[0][2], at[0], R[1][0], R[1][1], R[1][2], at[1], R[2][0], R[2][1], R[2][2], at[2], 0, 0, 0, 1);
+      this.content.add(mesh);
+    };
+    const mirroredMats = new Map();
+    const mirrored = m => { if (!mirroredMats.has(m)) { const c = m.clone(); c.side = THREE.BackSide; mirroredMats.set(m, c); } return mirroredMats.get(m); };
     const E = look.edge;
     for (const v of patch.verts) {
       const nl = look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.mul(v.pos, E);
       const m = mat(look.direct && v.colour === 1 ? nl.colourB : nl.colour);
+      if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { exact(nl.mesh, m, pos, Rx); continue; } }
       const R = nl.model && pose(nl.model, v.dirs);
       if (R) { drawModel(m, nl.model, pos, R); continue; }
+      if (nl.sphere) { ball(m, pos, nl.sphere); continue; } // sphere node: one ball (facets too small to matter here)
       ball(m, pos, Math.max(nl.hub, P.rodRadius));
       for (const d of v.dirs) armMesh(m, pos, d, nl.arm, nl.bulges);
     }
@@ -157,8 +178,10 @@ export class Viewer {
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
         const half = look.linker.len / 2;
+        if (look.linker.mesh) { const Rx = pose({ arms: look.linker.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { exact(look.linker.mesh, m, mid, Rx); continue; } }
         const R = look.linker.model && pose(look.linker.model, [d, v3.mul(d, -1)]);
         if (R) { drawModel(m, look.linker.model, mid, R); continue; }
+        if (look.linker.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, look.linker.rod); continue; } // straight rod
         if (look.linker.hub) ball(m, mid, look.linker.hub);
         else ball(m, mid, P.rodRadius);
         armMesh(m, mid, d, half, look.linker.bulges);
@@ -170,5 +193,31 @@ export class Viewer {
     this.frame(box);
   }
 
-  snapshot() { return this.renderer.domElement.toDataURL('image/png'); }
+  /**
+   * The current view rendered at `scale` × the on-screen size with a transparent background (no grid):
+   * { width, height, data } in straight RGBA, ready for imageExport.js.
+   */
+  capture(scale = 2) {
+    const r = this.renderer, canvas = r.domElement;
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const k = Math.min(scale, (r.capabilities.maxTextureSize || 8192) / Math.max(w, h), 8192 / Math.max(w, h));
+    const bg = this.scene.background, pr = r.getPixelRatio();
+    if (this.grid) this.grid.visible = false;
+    this.scene.background = null;
+    r.setClearColor(0x000000, 0);
+    r.setPixelRatio(k);
+    r.setSize(w, h, false);
+    r.render(this.scene, this.camera);
+    const c = document.createElement('canvas');
+    c.width = canvas.width; c.height = canvas.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    this.scene.background = bg;
+    if (this.grid) this.grid.visible = true;
+    r.setPixelRatio(pr);
+    r.setSize(w, h);
+    r.render(this.scene, this.camera);
+    return { width: img.width, height: img.height, data: img.data };
+  }
 }
