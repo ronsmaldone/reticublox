@@ -58,9 +58,14 @@ The left panel walks you through four steps. Each finished step collapses to a o
 
 ## Demo models for teaching
 
-Ready-made build packages of well-known frameworks, each one cage or unit that a class can print and put together. Choose one from **Demo model** at the top of the builder; it loads the net, the building blocks and the unit, builds the parts, and shows the assembled cage. The files are in [`examples/`](examples/).
+Ready-made build packages of well-known frameworks, each one cage or unit that a class can print and put together. Choose one from **Demo model** at the top of the builder; it builds the parts and shows the assembled cage. The files are in [`examples/`](examples/).
 
-All demos use the compact *reticular block* style at 6 mm per Å with the default print settings (6 × 3 mm magnets). After loading you can change any card (for example to *Molecular model* for atom-by-atom pieces and multicolor printing), the scale, or the Size menu to show more of the framework.
+Each demo comes in two modes, with the same cage and the same counts:
+
+- **Generic net blocks:** compact *reticular blocks* (6 mm per Å) that show the net: nodes with arms along its edges, linkers as rods with a bulge per ring. Quick to print, and the clearest way to show how a framework is built from nodes and linkers.
+- **Molecular model from the crystal structure:** the framework's real crystal structure (CIF) cut into its building blocks, every block the actual molecule or metal cluster with its atoms and bonds (9 mm per Å), and magnet fittings where the linking bonds were. These look like the chemistry, and can be printed in several colors (one per element, see *Multicolor printing*); they are larger and take longer to print.
+
+Both use the default print settings (6 × 3 mm magnets). After loading you can change the scale (lower it for smaller pieces), any card's style, or the Size menu to show more of the framework.
 
 **Magnets:** *all pockets* fills every magnet pocket in every print; *at joints* is the minimum for the joints inside the cage (blocks on the outside of a cage have arms pointing outwards with no partner). Glue each magnet in with the pole shown: in a framework with linkers, every node has **N** facing out and every linker **S** facing out, so a node only ever sticks to a linker. Where nodes bond directly (HKUST-1, COF-108), the two kinds of node have opposite poles.
 
@@ -74,7 +79,33 @@ All demos use the compact *reticular block* style at 6 mm per Å with the defaul
 | COF-108 | bor | small cage | 6 × TBPM (4-c, S-out) + 4 × HHTP (3-c, N-out) | none (direct) | 10 | 36 (24) |
 | COF-300 | dia | adamantane cage | 10 × TAM (4-c, N-out) | 12 × terephthalaldehyde (S-out) | 22 | 64 (48) |
 
-Printed sizes (longest dimension): Zn₄O 38 mm, Zr₆ 54 mm, Cu₂ paddlewheel 38 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 68 mm, TBPM 70 mm, TAM 69 mm; the linkers are 35–42 mm long and 14 mm thick.
+Printed sizes (longest dimension), **generic net blocks:** Zn₄O 38 mm, Zr₆ 54 mm, Cu₂ paddlewheel 38 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 68 mm, TBPM 70 mm, TAM 69 mm; the linkers are 35–42 mm long and 14 mm thick.
+
+**Molecular models** (9 mm per Å), size and PLA per piece:
+
+| Demo | Node(s) | Linker |
+|---|---|---|
+| MOF-5 | Zn₄O(CO₂)₆: 92 mm, 40 g | C₆H₄: 53 mm, 9 g |
+| ZIF-8 | Zn: 30 mm, 6 g | 2-methylimidazolate: 48 mm, 9 g |
+| HKUST-1 | Cu₂(CO₂)₄ paddlewheel: 73 mm, 24 g; BTC core: 53 mm, 10 g | none |
+| UiO-66 | Zr₆O₄(OH)₄(CO₂)₁₂: 108 mm, 115 g | C₆H₄: 53 mm, 9 g |
+| COF-5 | HHTP: 150 mm, 43 g | BDB: 80 mm, 12 g |
+| COF-108 | TBPM: 151 mm, 47 g; HHTP: 150 mm, 44 g | none |
+| COF-300 | TAM: 168 mm, 51 g | C₆H₄ (from terephthalaldehyde): 81 mm, 12 g |
+
+The COF molecules are large at this scale; for a desk-sized cage set *Model scale* to 6–7 mm per Å (atoms then touch, which still prints well).
+
+**Crystal structures** (in [`examples/cifs/`](examples/cifs/)), from the [Crystallography Open Database](https://www.crystallography.net) (CC0, public domain) and the [CURATED COFs](https://github.com/danieleongari/CURATED-COFs) database (MIT licence); the diffraction data were removed to keep the files small:
+
+| Demo | Source | Structure from |
+|---|---|---|
+| MOF-5 | COD 1516287 | N. Lock et al., *J. Phys. Chem. C* 2010, 114, 16181 |
+| ZIF-8 | COD 7111973 | O. Shekhah et al., *Chem. Commun.* 2014, 50, 2089 |
+| HKUST-1 | COD 2300380 | A. A. Yakovenko et al., *J. Appl. Cryst.* 2013, 46, 346 |
+| UiO-66 | COD 4512074 | S. Øien et al., *Cryst. Growth Des.* 2014, 14, 5370 |
+| COF-5 | CURATED 05001N2 | A. P. Côté et al., *Science* 2005, 310, 1166 |
+| COF-108 | CURATED 07013N3 | H. M. El-Kaderi et al., *Science* 2007, 316, 268 |
+| COF-300 | COD 4133669 | T. Sun et al., *J. Am. Chem. Soc.* 2019, 141, 10962 |
 
 ### How to assemble each demo
 
@@ -117,7 +148,7 @@ Printed sizes (longest dimension): Zn₄O 38 mm, Zr₆ 54 mm, Cu₂ paddlewheel 
 
 **Save…** next to *Demo model* saves the current Build-from-scratch model as a `.reticublox.json` package: the net, each block (preset molecule, SBU, or generic settings), the scale, the unit or number of cells, block edits and layer stacking. **Open…** loads one. To make a demo unit like the ones above, pick a net, set up the blocks, and edit the model down to one cage with **✎ Edit blocks** before saving.
 
-A package lists blocks by name, so it stays small and readable, for example:
+A package lists blocks by name, so it stays small and readable. A molecular-model package instead names a CIF (`"builder": "cif", "cif": "cifs/mof5.cif"`) or holds its text (`"cifText"`), with the scale and the unit. A generic package looks like this:
 
 ```json
 { "format": "reticublox-package", "version": 1, "name": "MOF-5 (IRMOF-1) — one cubic cage",
@@ -220,7 +251,7 @@ The builder has two modes, switched at the top of the panel:
 
 1. **It rebuilds the bond network of the cell,** including the bonds that cross the cell edges and the metal–ligand bonds.
 2. **It cuts the linkage bonds.**
-   - **COFs:** imine C=N (also hydrazone and azine) and the C–N bond of β-ketoenamines.
+   - **COFs:** imine C=N (also hydrazone and azine), the C–N bond of β-ketoenamines, both B–O bonds of a boronate ester (COF-5 gives an HHTP node and a B–C₆H₄–B linker), and the B–C bonds of a boroxine ring (the B₃O₃ ring is the node, as in COF-1 and COF-102).
    - **MOFs:** each carboxylate's C–C bond, so the carboxylate stays with the metal cluster as the point of extension (MOF-5 gives a Zn₄O(CO₂)₆ SBU and a C₆H₄ linker). Also metal–N bonds of pyridyl and azolate linkers, and metal–O bonds to hydroxyl and ether oxygens (CD-MOF-1 gives K⁺ and γ-cyclodextrin blocks). Coordinated solvent (water on the metals) is left out.
    - Several bonds between the same two pieces (a K⁺ held by two oxygens of one cyclodextrin) make one connection, with a forked fitting.
 3. **Each piece is one copy of a building block.** A piece with three or more linkages is a node (an SBU if it holds metals); one with two is a linker. Copies with the same formula are grouped, and the most typical copy of each is used.

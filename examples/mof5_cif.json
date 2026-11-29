@@ -1,0 +1,18 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "MOF-5 (IRMOF-1) — molecular model from the crystal structure",
+  "about": "MOF-5 (IRMOF-1), built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one cubic cage). Structure: COD 1516287 (CC0): N. Lock et al., J. Phys. Chem. C 2010, 114, 16181.",
+  "builder": "cif",
+  "cif": "cifs/mof5.cif",
+  "scale": 9,
+  "unit": {
+    "centre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "radius": 0.886,
+    "label": "one cubic cage"
+  }
+}

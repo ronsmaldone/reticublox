@@ -1,30 +1,37 @@
 [
   {
     "file": "mof5.json",
-    "name": "MOF-5 (IRMOF-1) — one cubic cage"
+    "name": "MOF-5 (IRMOF-1) — one cubic cage",
+    "cif": "mof5_cif.json"
   },
   {
     "file": "zif8.json",
-    "name": "ZIF-8 — one sodalite cage"
+    "name": "ZIF-8 — one sodalite cage",
+    "cif": "zif8_cif.json"
   },
   {
     "file": "hkust1.json",
-    "name": "HKUST-1 — one octahedral cage"
+    "name": "HKUST-1 — one octahedral cage",
+    "cif": "hkust1_cif.json"
   },
   {
     "file": "uio66.json",
-    "name": "UiO-66 — one octahedral cage"
+    "name": "UiO-66 — one octahedral cage",
+    "cif": "uio66_cif.json"
   },
   {
     "file": "cof5.json",
-    "name": "COF-5 — one hexagonal pore"
+    "name": "COF-5 — one hexagonal pore",
+    "cif": "cof5_cif.json"
   },
   {
     "file": "cof108.json",
-    "name": "COF-108 — one small cage"
+    "name": "COF-108 — one small cage",
+    "cif": "cof108_cif.json"
   },
   {
     "file": "cof300.json",
-    "name": "COF-300 — one adamantane cage"
+    "name": "COF-300 — one adamantane cage",
+    "cif": "cof300_cif.json"
   }
 ]

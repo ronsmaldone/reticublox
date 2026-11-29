@@ -424,7 +424,8 @@ function writeV2000(atoms, bonds, title) {
 /**
  * A COF or MOF crystal structure → its building blocks and net, keeping the computed conformation.
  *   1. rebuild the periodic bond network of one cell (bonds across the cell edges included, metal–ligand bonds too);
- *   2. cut the linkage bonds: COFs at imine C=N, hydrazone, azine, β-ketoenamine C–N; MOFs at each
+ *   2. cut the linkage bonds: COFs at imine C=N, hydrazone, azine, β-ketoenamine C–N, boronate-ester
+ *      B–O and boroxine B–C; MOFs at each
  *      carboxylate's C–C bond (the carboxylate stays with the metal cluster) and at metal–N bonds;
  *   3. each piece is one copy of a monomer: ≥3 cuts → node, 2 cuts → linker; copies are grouped
  *      into types by formula; the most typical copy of each type is kept, exactly as computed;
@@ -489,6 +490,18 @@ export function importFramework(text, filename = '') {
       cuts.push({ a: i, b: j, sh });
     }
   }
+  // boron COFs: a boronate ester (B bonded to one aryl C and two catechol O, as in COF-5 and COF-108)
+  // is cut at both B–O bonds, so the catechol (HHTP …) and the boronic-acid part (BDBA, TBPM …) are the
+  // blocks, joined by a forked link; a boroxine B₃O₃ ring (COF-1, COF-102) stays whole as a node and is
+  // cut at its B–C bonds
+  for (let i = 0; i < n; i++) {
+    if (el(i) !== 'B') continue;
+    const h = heavy(i), os = h.filter(([j]) => el(j) === 'O'), cs = h.filter(([j]) => el(j) === 'C');
+    if (h.length !== 3 || os.length !== 2 || cs.length !== 1) continue;
+    const oNb = os.map(([o]) => heavy(o).filter(([x]) => x !== i));
+    if (oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'C')) for (const [o, sh] of os) cuts.push({ a: i, b: o, sh });
+    else if (oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'B')) { const [c, sh] = cs[0]; cuts.push({ a: i, b: c, sh }); }
+  }
   const carboxC = new Set();
   // MOFs: a carboxylate's C–C bond (the carboxylate C is the point of extension and goes with the
   // metal cluster, as in reticular chemistry), and metal–N bonds of pyridyl / azolate linkers
@@ -514,7 +527,7 @@ export function importFramework(text, filename = '') {
   }
   if (!cuts.length) throw new Error(metals.length
     ? 'No carboxylate or metal–N linkages found to cut this MOF into building blocks. Phosphonate, sulfonate and catecholate MOFs are not supported yet.'
-    : 'No imine-type linkages (C=N, C–N of a β-ketoenamine) found to cut this framework into building blocks. Boronate-ester, boroxine and triazine COFs are not supported yet.');
+    : 'No imine, boronate-ester or boroxine linkages found to cut this framework into building blocks. Triazine COFs are not supported yet.');
   const cutKey = new Set(cuts.flatMap(c => [`${c.a}>${c.b}|${c.sh}`, `${c.b}>${c.a}|${c.sh.map(s => -s)}`]));
   const isCut = (i, j, sh) => cutKey.has(`${i}>${j}|${sh}`);
 

@@ -760,7 +760,7 @@ $('#wizard').addEventListener('change', e => {
     if (!el.value) return;
     const file = el.value;
     status('Loading demo…');
-    fetch('examples/' + file).then(r => r.json()).then(loadPackage)
+    fetch('examples/' + file).then(r => r.json()).then(pkg => loadPackage(pkg, 'examples/'))
       .catch(e => { status('Ready'); setWarnings([`Could not load the demo: ${e.message}`]); });
     return;
   }
@@ -959,7 +959,7 @@ fwIn.addEventListener('change', async () => {
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
   return `<div class="seg builder">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
-    <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<option value="${esc(d.file)}">${esc(d.name)}</option>`).join('')}</select></label>
+    <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<optgroup label="${esc(d.name)}"><option value="${esc(d.file)}">Generic net blocks</option>${d.cif ? `<option value="${esc(d.cif)}">Molecular model from the crystal structure</option>` : ''}</optgroup>`).join('')}</select></label>
       <button class="ghost small" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
       <button class="ghost small" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>`;
 }
@@ -973,8 +973,9 @@ function builderSwitch() {
 let demoList = [];
 fetch('examples/index.json').then(r => (r.ok ? r.json() : [])).then(list => { demoList = list; renderWizard(); }).catch(() => {});
 const presetSmiles = name => PRESET_LIST.find(p => p.name === name)?.smiles;
-async function loadPackage(pkg) {
+async function loadPackage(pkg, base = '') {
   if (pkg?.format !== 'reticublox-package') throw new Error('This is not a Reticublox build package.');
+  if (pkg.builder === 'cif') return loadCifPackage(pkg, base);
   if (pkg.netDef && !NETS[pkg.net]) { NETS[pkg.net] = pkg.netDef; netCache.delete(pkg.net); }
   if (!NETS[pkg.net]) throw new Error(`The package needs the net “${pkg.net}”, which isn't loaded.`);
   const needsChem = Object.values(pkg.slots || {}).some(d => d.source === 'molecule');
@@ -1002,6 +1003,33 @@ async function loadPackage(pkg) {
   W.open = null;
   state.asm = null; // a fresh model
   buildModel();
+  finishPackage(pkg);
+}
+/** A package built from a crystal structure: its molecular-model blocks, cut from the CIF. */
+async function loadCifPackage(pkg, base) {
+  let text = pkg.cifText;
+  if (!text && pkg.cif) {
+    const r = await fetch(base + pkg.cif);
+    if (!r.ok) throw new Error(`could not fetch ${pkg.cif}`);
+    text = await r.text();
+  }
+  if (!text) throw new Error('The package has no crystal structure.');
+  status(`Reading ${pkg.cif || 'the crystal structure'}…`);
+  await new Promise(r => setTimeout(r, 20));
+  const fw = importFramework(text, (pkg.cif || 'structure.cif').split('/').pop());
+  state.builder = 'cif';
+  state.cif = { name: (pkg.name || fw.name).split(' — ')[0], fw, scale: pkg.scale || 10, sel: 0 }; // parts named after the framework
+  state.cifError = '';
+  cifCache.clear(); cifK = { key: '', k: 0 };
+  registerCifNet();
+  state.stack = { ...state.stack, ...(pkg.stack || {}), on: !!pkg.stack?.on };
+  state.asm = null; // a fresh model
+  status('Building the molecular models…');
+  await new Promise(r => setTimeout(r, 20));
+  buildCif();
+  finishPackage(pkg);
+}
+function finishPackage(pkg) {
   if (!state.asm) throw new Error('The model could not be built: see the messages under the 3D view.');
   if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; } else if (pkg.reps) state.asm.reps = pkg.reps;
   state.asm.edits = pkg.edits || null;

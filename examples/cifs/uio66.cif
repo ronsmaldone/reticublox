@@ -1,0 +1,525 @@
+#------------------------------------------------------------------------------
+#$Date: 2016-03-24 14:32:51 +0200 (Thu, 24 Mar 2016) $
+#$Revision: 179667 $
+#$URL: file:///home/coder/svn-repositories/_RELOADED_COD/cod-reloaded/cif/4/51/20/4512074.cif $
+#------------------------------------------------------------------------------
+#
+# This file is available in the Crystallography Open Database (COD),
+# http://www.crystallography.net/
+#
+# All data on this site have been placed in the public domain by the
+# contributors.
+#
+data_4512074
+loop_
+_publ_author_name
+'\/Oien, Sigurd'
+'Wragg, David'
+'Reinsch, Helge'
+'Svelle, Stian'
+'Bordiga, Silvia'
+'Lamberti, Carlo'
+'Lillerud, Karl Petter'
+_publ_section_title
+;
+ Detailed Structure Analysis of Atomic Positions and Defects in Zirconium
+ Metal--Organic Frameworks
+;
+_journal_issue                   11
+_journal_name_full               'Crystal Growth &amp; Design'
+_journal_page_first              5370
+_journal_paper_doi               10.1021/cg501386j
+_journal_volume                  14
+_journal_year                    2014
+_chemical_formula_moiety         'n[C34.32 H17.14 O32.02 Zr6]'
+_chemical_formula_sum            'C34.32 H17.14 O32.02 Zr6'
+_chemical_formula_weight         1489.03
+_chemical_name_common            UiO-66
+_chemical_name_systematic
+;
+Zr(IV) terephthalate metal-organic framework
+;
+_space_group_crystal_system      cubic
+_space_group_IT_number           225
+_space_group_name_Hall           '-F 4 2 3'
+_space_group_name_H-M_alt        'F m -3 m'
+_symmetry_space_group_name_Hall  '-F 4 2 3'
+_symmetry_space_group_name_H-M   'F m -3 m'
+_atom_sites_solution_hydrogens   geom
+_atom_sites_solution_primary     direct
+_audit_creation_date             2014-04-30
+_audit_creation_method
+;
+Olex2 1.2
+(compiled 2014.03.20 svn.r2914 for OlexSys, GUI svn.r4816)
+;
+_cell_angle_alpha                90
+_cell_angle_beta                 90
+_cell_angle_gamma                90
+_cell_formula_units_Z            4
+_cell_length_a                   20.7465(2)
+_cell_length_b                   20.7465(2)
+_cell_length_c                   20.7465(2)
+_cell_measurement_reflns_used    6384
+_cell_measurement_temperature    100
+_cell_measurement_theta_max      33.645
+_cell_measurement_theta_min      2.970
+_cell_volume                     8929.65(15)
+_computing_cell_refinement       'APEX2 v2013.6--2 (Bruker AXS)'
+_computing_data_collection       'APEX2 v2013.6--2 (Bruker AXS)'
+_computing_data_reduction        'SAINT v8.34A (Bruker, 2013)'
+_computing_molecular_graphics    'Diamond v3.2i (Brandenburg, 2012)'
+_computing_publication_material  'Olex2 (Dolomanov et al., 2009)'
+_computing_structure_refinement  'XL (Sheldrick, 2008)'
+_computing_structure_solution    'APEX2 v2013.6--2 (Bruker AXS)'
+_diffrn_ambient_temperature      100.0
+_diffrn_detector                 'CCD area detector'
+_diffrn_detector_area_resol_mean 13.6986
+_diffrn_detector_type            'Marmosaic 225'
+_diffrn_measured_fraction_theta_full 0.987
+_diffrn_measured_fraction_theta_max 0.989
+_diffrn_measurement_device       '\k-geometry diffractometer'
+_diffrn_measurement_device_type  'Beamline I911-3'
+_diffrn_measurement_method       '\f scans'
+_diffrn_radiation_collimation    'Rh-coated Si focusing mirrors'
+_diffrn_radiation_monochromator  'Silicon 111'
+_diffrn_radiation_probe          x-ray
+_diffrn_radiation_type           synchrotron
+_diffrn_radiation_wavelength     0.760
+_diffrn_reflns_av_R_equivalents  0.0370
+_diffrn_reflns_av_unetI/netI     0.0168
+_diffrn_reflns_Laue_measured_fraction_full 0.987
+_diffrn_reflns_Laue_measured_fraction_max 0.989
+_diffrn_reflns_limit_h_max       29
+_diffrn_reflns_limit_h_min       -28
+_diffrn_reflns_limit_k_max       22
+_diffrn_reflns_limit_k_min       -27
+_diffrn_reflns_limit_l_max       27
+_diffrn_reflns_limit_l_min       -29
+_diffrn_reflns_number            12999
+_diffrn_reflns_point_group_measured_fraction_full 0.987
+_diffrn_reflns_point_group_measured_fraction_max 0.989
+_diffrn_reflns_theta_full        27.129
+_diffrn_reflns_theta_max         32.828
+_diffrn_reflns_theta_min         2.970
+_diffrn_source                   synchrotron
+_diffrn_source_type              'Wiggler, Station I911-3, MAX II, MAXLAB'
+_exptl_absorpt_coefficient_mu    0.878
+_exptl_absorpt_correction_T_max  0.7467
+_exptl_absorpt_correction_T_min  0.6050
+_exptl_absorpt_correction_type   multi-scan
+_exptl_absorpt_process_details
+;
+SADABS-2012/1 (Bruker,2012) was used for absorption correction.
+wR2(int) was 0.0651 before and 0.0499 after correction.
+The Ratio of minimum to maximum transmission is 0.8102.
+The \l/2 correction factor is 0.0015.
+;
+_exptl_crystal_colour            'clear colourless'
+_exptl_crystal_colour_lustre     clear
+_exptl_crystal_colour_primary    colourless
+_exptl_crystal_density_diffrn    1.097
+_exptl_crystal_description       octahedral
+_exptl_crystal_F_000             2848
+_exptl_crystal_size_max          0.01
+_exptl_crystal_size_mid          0.01
+_exptl_crystal_size_min          0.01
+_refine_diff_density_max         0.362
+_refine_diff_density_min         -0.400
+_refine_diff_density_rms         0.069
+_refine_ls_extinction_method     none
+_refine_ls_goodness_of_fit_ref   1.155
+_refine_ls_hydrogen_treatment    constr
+_refine_ls_matrix_type           full
+_refine_ls_number_parameters     38
+_refine_ls_number_reflns         739
+_refine_ls_number_restraints     0
+_refine_ls_restrained_S_all      1.155
+_refine_ls_R_factor_all          0.0207
+_refine_ls_R_factor_gt           0.0198
+_refine_ls_shift/su_max          0.000
+_refine_ls_shift/su_mean         0.000
+_refine_ls_structure_factor_coef Fsqd
+_refine_ls_weighting_details
+'w=1/[\s^2^(Fo^2^)+(0.0357P)^2^+12.7293P] where P=(Fo^2^+2Fc^2^)/3'
+_refine_ls_weighting_scheme      calc
+_refine_ls_wR_factor_gt          0.0601
+_refine_ls_wR_factor_ref         0.0603
+_reflns_Friedel_coverage         0.000
+_reflns_number_gt                701
+_reflns_number_total             739
+_reflns_threshold_expression     'I > 2\s(I)'
+_cod_data_source_file            cg501386j_si_002.cif
+_cod_data_source_block           66cpub_snoh_sq_s
+_cod_depositor_comments
+'Adding full bibliography for 4512072--4512074.cif.'
+_cod_original_cell_volume        8929.7(3)
+_cod_database_code               4512074
+#BEGIN Tags that were not found in dictionaries:
+_shelx_space_group_comment
+;
+The symmetry employed for this shelxl refinement is uniquely defined
+by the following loop, which should always be used as a source of
+symmetry information in preference to the above space-group names.
+They are only intended as comments.
+;
+_olex2_refinement_description
+;
+1. Fixed Uiso
+ At 1.2 times of:
+  All C(H) groups
+2. Others
+ Sof(O1A)=0.16667*(1-FVAR(2))
+ Sof(O1B)=0.16667*FVAR(2)
+ Sof(O2B)=0.5*(1-FVAR(3))
+ Sof(C2)=Sof(C1)=0.25*FVAR(3)
+ Sof(O2A)=Sof(C3)=Sof(H3)=0.5*FVAR(3)
+3.a Aromatic/amide H refined with riding coordinates:
+ C3(H3)
+;
+#END Tags that were not found in dictionaries
+loop_
+_space_group_symop_operation_xyz
+'x, y, z'
+'-x, -y, z'
+'-x, y, -z'
+'x, -y, -z'
+'z, x, y'
+'z, -x, -y'
+'-z, -x, y'
+'-z, x, -y'
+'y, z, x'
+'-y, z, -x'
+'y, -z, -x'
+'-y, -z, x'
+'y, x, -z'
+'-y, -x, -z'
+'y, -x, z'
+'-y, x, z'
+'x, z, -y'
+'-x, z, y'
+'-x, -z, -y'
+'x, -z, y'
+'z, y, -x'
+'z, -y, x'
+'-z, y, x'
+'-z, -y, -x'
+'x, y+1/2, z+1/2'
+'-x, -y+1/2, z+1/2'
+'-x, y+1/2, -z+1/2'
+'x, -y+1/2, -z+1/2'
+'z, x+1/2, y+1/2'
+'z, -x+1/2, -y+1/2'
+'-z, -x+1/2, y+1/2'
+'-z, x+1/2, -y+1/2'
+'y, z+1/2, x+1/2'
+'-y, z+1/2, -x+1/2'
+'y, -z+1/2, -x+1/2'
+'-y, -z+1/2, x+1/2'
+'y, x+1/2, -z+1/2'
+'-y, -x+1/2, -z+1/2'
+'y, -x+1/2, z+1/2'
+'-y, x+1/2, z+1/2'
+'x, z+1/2, -y+1/2'
+'-x, z+1/2, y+1/2'
+'-x, -z+1/2, -y+1/2'
+'x, -z+1/2, y+1/2'
+'z, y+1/2, -x+1/2'
+'z, -y+1/2, x+1/2'
+'-z, y+1/2, x+1/2'
+'-z, -y+1/2, -x+1/2'
+'x+1/2, y, z+1/2'
+'-x+1/2, -y, z+1/2'
+'-x+1/2, y, -z+1/2'
+'x+1/2, -y, -z+1/2'
+'z+1/2, x, y+1/2'
+'z+1/2, -x, -y+1/2'
+'-z+1/2, -x, y+1/2'
+'-z+1/2, x, -y+1/2'
+'y+1/2, z, x+1/2'
+'-y+1/2, z, -x+1/2'
+'y+1/2, -z, -x+1/2'
+'-y+1/2, -z, x+1/2'
+'y+1/2, x, -z+1/2'
+'-y+1/2, -x, -z+1/2'
+'y+1/2, -x, z+1/2'
+'-y+1/2, x, z+1/2'
+'x+1/2, z, -y+1/2'
+'-x+1/2, z, y+1/2'
+'-x+1/2, -z, -y+1/2'
+'x+1/2, -z, y+1/2'
+'z+1/2, y, -x+1/2'
+'z+1/2, -y, x+1/2'
+'-z+1/2, y, x+1/2'
+'-z+1/2, -y, -x+1/2'
+'x+1/2, y+1/2, z'
+'-x+1/2, -y+1/2, z'
+'-x+1/2, y+1/2, -z'
+'x+1/2, -y+1/2, -z'
+'z+1/2, x+1/2, y'
+'z+1/2, -x+1/2, -y'
+'-z+1/2, -x+1/2, y'
+'-z+1/2, x+1/2, -y'
+'y+1/2, z+1/2, x'
+'-y+1/2, z+1/2, -x'
+'y+1/2, -z+1/2, -x'
+'-y+1/2, -z+1/2, x'
+'y+1/2, x+1/2, -z'
+'-y+1/2, -x+1/2, -z'
+'y+1/2, -x+1/2, z'
+'-y+1/2, x+1/2, z'
+'x+1/2, z+1/2, -y'
+'-x+1/2, z+1/2, y'
+'-x+1/2, -z+1/2, -y'
+'x+1/2, -z+1/2, y'
+'z+1/2, y+1/2, -x'
+'z+1/2, -y+1/2, x'
+'-z+1/2, y+1/2, x'
+'-z+1/2, -y+1/2, -x'
+'-x, -y, -z'
+'x, y, -z'
+'x, -y, z'
+'-x, y, z'
+'-z, -x, -y'
+'-z, x, y'
+'z, x, -y'
+'z, -x, y'
+'-y, -z, -x'
+'y, -z, x'
+'-y, z, x'
+'y, z, -x'
+'-y, -x, z'
+'y, x, z'
+'-y, x, -z'
+'y, -x, -z'
+'-x, -z, y'
+'x, -z, -y'
+'x, z, y'
+'-x, z, -y'
+'-z, -y, x'
+'-z, y, -x'
+'z, -y, -x'
+'z, y, x'
+'-x, -y+1/2, -z+1/2'
+'x, y+1/2, -z+1/2'
+'x, -y+1/2, z+1/2'
+'-x, y+1/2, z+1/2'
+'-z, -x+1/2, -y+1/2'
+'-z, x+1/2, y+1/2'
+'z, x+1/2, -y+1/2'
+'z, -x+1/2, y+1/2'
+'-y, -z+1/2, -x+1/2'
+'y, -z+1/2, x+1/2'
+'-y, z+1/2, x+1/2'
+'y, z+1/2, -x+1/2'
+'-y, -x+1/2, z+1/2'
+'y, x+1/2, z+1/2'
+'-y, x+1/2, -z+1/2'
+'y, -x+1/2, -z+1/2'
+'-x, -z+1/2, y+1/2'
+'x, -z+1/2, -y+1/2'
+'x, z+1/2, y+1/2'
+'-x, z+1/2, -y+1/2'
+'-z, -y+1/2, x+1/2'
+'-z, y+1/2, -x+1/2'
+'z, -y+1/2, -x+1/2'
+'z, y+1/2, x+1/2'
+'-x+1/2, -y, -z+1/2'
+'x+1/2, y, -z+1/2'
+'x+1/2, -y, z+1/2'
+'-x+1/2, y, z+1/2'
+'-z+1/2, -x, -y+1/2'
+'-z+1/2, x, y+1/2'
+'z+1/2, x, -y+1/2'
+'z+1/2, -x, y+1/2'
+'-y+1/2, -z, -x+1/2'
+'y+1/2, -z, x+1/2'
+'-y+1/2, z, x+1/2'
+'y+1/2, z, -x+1/2'
+'-y+1/2, -x, z+1/2'
+'y+1/2, x, z+1/2'
+'-y+1/2, x, -z+1/2'
+'y+1/2, -x, -z+1/2'
+'-x+1/2, -z, y+1/2'
+'x+1/2, -z, -y+1/2'
+'x+1/2, z, y+1/2'
+'-x+1/2, z, -y+1/2'
+'-z+1/2, -y, x+1/2'
+'-z+1/2, y, -x+1/2'
+'z+1/2, -y, -x+1/2'
+'z+1/2, y, x+1/2'
+'-x+1/2, -y+1/2, -z'
+'x+1/2, y+1/2, -z'
+'x+1/2, -y+1/2, z'
+'-x+1/2, y+1/2, z'
+'-z+1/2, -x+1/2, -y'
+'-z+1/2, x+1/2, y'
+'z+1/2, x+1/2, -y'
+'z+1/2, -x+1/2, y'
+'-y+1/2, -z+1/2, -x'
+'y+1/2, -z+1/2, x'
+'-y+1/2, z+1/2, x'
+'y+1/2, z+1/2, -x'
+'-y+1/2, -x+1/2, z'
+'y+1/2, x+1/2, z'
+'-y+1/2, x+1/2, -z'
+'y+1/2, -x+1/2, -z'
+'-x+1/2, -z+1/2, y'
+'x+1/2, -z+1/2, -y'
+'x+1/2, z+1/2, y'
+'-x+1/2, z+1/2, -y'
+'-z+1/2, -y+1/2, x'
+'-z+1/2, y+1/2, -x'
+'z+1/2, -y+1/2, -x'
+'z+1/2, y+1/2, x'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_U_iso_or_equiv
+_atom_site_adp_type
+_atom_site_occupancy
+_atom_site_site_symmetry_order
+_atom_site_calc_flag
+_atom_site_refinement_flags_posn
+_atom_site_refinement_flags_adp
+_atom_site_refinement_flags_occupancy
+_atom_site_disorder_group
+Zr1 Zr 0.0000 0.0000 0.11975(2) 0.00840(11) Uani 1 8 d S T P .
+O1B O -0.0676(5) -0.0676(5) 0.0676(5) 0.0137(17) Uani 0.51(3) 6 d S T P 2
+O2A O 0.0939(2) 0.0000 0.16999(18) 0.0207(7) Uani 0.714(6) 2 d S T P 1
+O2B O 0.0835(7) 0.0000 0.1873(5) 0.035(3) Uani 0.286(6) 2 d S T P 2
+C2 C 0.20278(10) 0.0000 0.20278(10) 0.0272(8) Uani 0.714(6) 4 d S T P 1
+C3 C 0.26699(13) 0.0000 0.18566(12) 0.0529(11) Uani 0.714(6) 2 d S T P 1
+H3 H 0.2789 0.0000 0.1414 0.063 Uiso 0.714(6) 2 calc RS T P 1
+O1A O -0.0507(4) -0.0507(4) 0.0507(4) 0.008(2) Uani 0.49(3) 6 d S T P 1
+C1 C 0.15184(9) 0.0000 0.15184(9) 0.0177(7) Uani 0.714(6) 4 d S T P 1
+loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_23
+_atom_site_aniso_U_13
+_atom_site_aniso_U_12
+Zr1 0.01010(12) 0.01010(12) 0.00502(13) 0.000 0.000 0.000
+O1B 0.0137(17) 0.0137(17) 0.0137(17) 0.0027(19) 0.0027(19) -0.0027(19)
+O2A 0.0149(10) 0.0374(13) 0.0098(14) 0.000 -0.0049(10) 0.000
+O2B 0.052(7) 0.023(3) 0.030(6) 0.000 -0.032(4) 0.000
+C2 0.0137(9) 0.054(2) 0.0137(9) 0.000 -0.0106(11) 0.000
+C3 0.0163(12) 0.129(3) 0.0134(11) 0.000 -0.0087(9) 0.000
+O1A 0.008(2) 0.008(2) 0.008(2) -0.0004(18) -0.0004(18) 0.0004(18)
+C1 0.0120(8) 0.0293(16) 0.0120(8) 0.000 -0.0083(10) 0.000
+loop_
+_atom_type_symbol
+_atom_type_description
+_atom_type_scat_dispersion_real
+_atom_type_scat_dispersion_imag
+_atom_type_scat_source
+C C 0.0040 0.0020 'International Tables Vol C Tables 4.2.6.8 and 6.1.1.4'
+H H 0.0000 0.0000 'International Tables Vol C Tables 4.2.6.8 and 6.1.1.4'
+O O 0.0140 0.0070 'International Tables Vol C Tables 4.2.6.8 and 6.1.1.4'
+Zr Zr -1.9670 0.6570 'International Tables Vol C Tables 4.2.6.8 and 6.1.1.4'
+loop_
+_geom_angle_atom_site_label_1
+_geom_angle_atom_site_label_2
+_geom_angle_atom_site_label_3
+_geom_angle
+_geom_angle_site_symmetry_1
+_geom_angle_site_symmetry_3
+O2A Zr1 O2A 77.15(7) . 110
+O2A Zr1 O2A 77.15(7) 109 2
+O2A Zr1 O2A 77.15(7) 110 2
+O2A Zr1 O2A 123.73(15) 110 109
+O2A Zr1 O2A 123.73(15) . 2
+O2A Zr1 O2A 77.15(7) . 109
+O2B Zr1 O2B 66.7(3) 110 2
+O2B Zr1 O2B 66.7(3) 109 .
+O2B Zr1 O2B 66.7(3) 109 2
+O2B Zr1 O2B 66.7(3) 110 .
+O2B Zr1 O2B 102.1(6) 110 109
+O2B Zr1 O2B 102.1(6) 2 .
+O1A Zr1 O2A 83.0(3) . 109
+O1A Zr1 O2A 140.92(8) 100 110
+O1A Zr1 O2A 83.0(3) 2 .
+O1A Zr1 O2A 83.0(3) 100 .
+O1A Zr1 O2A 140.92(8) 2 2
+O1A Zr1 O2A 83.0(3) 100 109
+O1A Zr1 O2A 140.92(8) . .
+O1A Zr1 O2A 83.0(3) 2 110
+O1A Zr1 O2A 140.92(8) . 110
+O1A Zr1 O2A 83.0(3) 99 110
+O1A Zr1 O2A 140.92(8) 99 109
+O1A Zr1 O2A 140.92(8) 99 .
+O1A Zr1 O2A 140.92(8) 2 109
+O1A Zr1 O2A 140.92(8) 100 2
+O1A Zr1 O2A 83.0(3) 99 2
+O1A Zr1 O2A 83.0(3) . 2
+O1A Zr1 O1A 61.2(5) 100 .
+O1A Zr1 O1A 61.2(5) 99 2
+O1A Zr1 O1A 92.2(9) 100 99
+O1A Zr1 O1A 61.2(5) 99 .
+O1A Zr1 O1A 92.2(9) 2 .
+O1A Zr1 O1A 61.2(5) 100 2
+Zr1 O1B Zr1 102.1(5) . 105
+Zr1 O1B Zr1 102.1(5) . 101
+Zr1 O1B Zr1 102.1(5) 101 105
+C1 O2A Zr1 134.5(3) . .
+C3 C2 C3 119.9(3) 22 .
+C3 C2 C1 120.07(14) 22 .
+C3 C2 C1 120.07(14) . .
+C2 C3 C3 120.07(14) . 166
+C2 C3 H3 120.0 . .
+C3 C3 H3 120.0 166 .
+Zr1 O1A Zr1 116.6(3) 105 101
+Zr1 O1A Zr1 116.6(3) . 101
+Zr1 O1A Zr1 116.6(3) . 105
+O2A C1 O2A 124.8(4) 22 .
+O2A C1 C2 117.6(2) . .
+O2A C1 C2 117.6(2) 22 .
+loop_
+_geom_bond_atom_site_label_1
+_geom_bond_atom_site_label_2
+_geom_bond_distance
+_geom_bond_site_symmetry_2
+Zr1 O2A 2.210(5) .
+Zr1 O2A 2.210(5) 109
+Zr1 O2A 2.210(5) 110
+Zr1 O2A 2.210(5) 2
+Zr1 O2B 2.228(14) 110
+Zr1 O2B 2.228(14) 2
+Zr1 O2B 2.228(14) 109
+Zr1 O2B 2.228(14) .
+Zr1 O1A 2.065(3) 100
+Zr1 O1A 2.065(3) .
+Zr1 O1A 2.065(3) 99
+Zr1 O1A 2.065(3) 2
+O1B Zr1 2.259(7) 105
+O1B Zr1 2.259(7) 101
+O2A C1 1.259(4) .
+C2 C3 1.379(3) .
+C2 C3 1.379(3) 22
+C2 C1 1.495(4) .
+C3 C3 1.389(5) 166
+C3 H3 0.9500 .
+O1A Zr1 2.065(3) 105
+O1A Zr1 2.065(3) 101
+C1 O2A 1.259(4) 22
+loop_
+_geom_torsion_atom_site_label_1
+_geom_torsion_atom_site_label_2
+_geom_torsion_atom_site_label_3
+_geom_torsion_atom_site_label_4
+_geom_torsion
+_geom_torsion_site_symmetry_1
+_geom_torsion_site_symmetry_4
+Zr1 O2A C1 O2A 0.000(0) . 22
+Zr1 O2A C1 C2 180.000(0) . .
+C3 C2 C3 C3 0.000(0) 22 166
+C3 C2 C1 O2A 0.000(0) . 22
+C3 C2 C1 O2A 0.000(0) 22 .
+C3 C2 C1 O2A 180.000(0) . .
+C3 C2 C1 O2A 180.000(0) 22 22
+C1 C2 C3 C3 180.000(0) . 166

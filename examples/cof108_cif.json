@@ -1,0 +1,18 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "COF-108 — molecular model from the crystal structure",
+  "about": "COF-108, built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one small cage). Structure: CURATED COFs 07013N3 (MIT): H. M. El-Kaderi et al., Science 2007, 316, 268.",
+  "builder": "cif",
+  "cif": "cifs/cof108.cif",
+  "scale": 9,
+  "unit": {
+    "centre": [
+      0.5,
+      0.5,
+      0.5
+    ],
+    "radius": 1.175,
+    "label": "one small cage"
+  }
+}
