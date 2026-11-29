@@ -275,7 +275,7 @@ function frac2cart(cell, f) {
 
 /**
  * Resolve a net: find edges, validate coordination, normalise so edge length = 1,
- * work out vertex shape classes, bipartite colouring and canonical arm directions.
+ * work out vertex shape classes, bipartite coloring and canonical arm directions.
  */
 export function analyseNet(key) {
   const net = NETS[key];
@@ -327,19 +327,19 @@ export function analyseNet(key) {
     edges.push({ ...e, key: `${e.i},${e.j},${e.off.join(',')}` });
   }
 
-  // bipartite 2-colouring (periodic: colour must also be consistent through offsets — we just
+  // bipartite 2-coloring (periodic: color must also be consistent through offsets — we just
   // check the quotient graph and require no odd cycles there; good enough for these nets)
-  const colour = new Array(nV).fill(-1);
+  const color = new Array(nV).fill(-1);
   let bipartite = true;
   for (let s = 0; s < nV; s++) {
-    if (colour[s] !== -1) continue;
-    colour[s] = 0;
+    if (color[s] !== -1) continue;
+    color[s] = 0;
     const q = [s];
     while (q.length) {
       const u = q.shift();
       for (const n of nbrs[u]) {
-        if (colour[n.j] === -1) { colour[n.j] = 1 - colour[u]; q.push(n.j); }
-        else if (colour[n.j] === colour[u]) bipartite = false;
+        if (color[n.j] === -1) { color[n.j] = 1 - color[u]; q.push(n.j); }
+        else if (color[n.j] === color[u]) bipartite = false;
       }
     }
   }
@@ -355,7 +355,7 @@ export function analyseNet(key) {
   const scaledCell = cell.map(r => v3.mul(r, 1 / dmin));
   return {
     key, net, dim: net.dim, cell: scaledCell, cart: cart.map(c => v3.mul(c, 1 / dmin)),
-    nbrs, edges, types, bipartite, colour, problems,
+    nbrs, edges, types, bipartite, color, problems,
     edgesPerCell: edges.length, vertsPerCell: nV,
   };
 }
@@ -498,18 +498,18 @@ export function buildPatch(an, reps) {
   // centre the patch
   const ctr = v3.mul(all.reduce((s, v) => v3.add(s, v.pos), [0, 0, 0]), 1 / all.length);
   for (const v of all) v.pos = v3.sub(v.pos, ctr);
-  // 2-colour the finite patch (for magnet polarity when nodes connect directly)
+  // 2-color the finite patch (for magnet polarity when nodes connect directly)
   let bipartite = true;
-  all.forEach(v => (v.colour = -1));
+  all.forEach(v => (v.color = -1));
   for (let s = 0; s < all.length; s++) {
-    if (all[s].colour !== -1) continue;
-    all[s].colour = 0;
+    if (all[s].color !== -1) continue;
+    all[s].color = 0;
     const q = [s];
     while (q.length) {
       const u = q.shift();
       for (const w of adj[u]) {
-        if (all[w].colour === -1) { all[w].colour = 1 - all[u].colour; q.push(w); }
-        else if (all[w].colour === all[u].colour) bipartite = false;
+        if (all[w].color === -1) { all[w].color = 1 - all[u].color; q.push(w); }
+        else if (all[w].color === all[u].color) bipartite = false;
       }
     }
   }

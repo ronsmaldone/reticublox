@@ -188,6 +188,14 @@ The Assembly preview closes rings that cross the cell boundary and removes nodes
 
 By default the preview shows the **exact parts**: each copy is the real printed mesh (flares, facets, bulges, magnet pockets), turned onto its place in the net, so you see the finished model before printing. Switch to **Simple** for a quick ball-and-rod sketch.
 
+**🎨 Style** (in the 3D view's toolbar) opens a panel you can keep open while you look at the model:
+
+- **Colors:** five presets (Default, Vivid, Pastel, Earth, Greyscale), and a color picker for each block in view. When nodes bond directly, the N-out and S-out copies have separate colors. **Reset to preset** clears your own picks.
+- **Finish:** Matte, Satin, Glossy or Metallic.
+- **Block shapes** (Build from scratch): switch each generic node between Hub & arms and Sphere, and the linker between Ring bulges and Straight rod. The parts to print are rebuilt straight away, and the camera stays where it is. Molecule, SBU and CIF blocks keep their own shapes.
+
+The colors and finish are remembered, and saved images use them.
+
 **Save image** (top right of the 3D view) saves what you see, a block or the assembled model, as **PNG, TIFF, GIF or PDF** with a transparent background, cropped to the model. Choose 1×, 2× or 4× the on-screen size; 4× suits print figures. TIFF is tagged 300 dpi, and a PDF page is sized for 300 dpi. GIF transparency is on/off only, so edges are slightly jagged; use PNG or TIFF for slides and papers.
 
 ## Printing
@@ -197,7 +205,7 @@ By default the preview shows the **exact parts**: each copy is the real printed 
 ## Code map
 - `js/rcsr.js`: reads RCSR net pages and data files, expands them by symmetry, finds the edges and checks them against RCSR's coordination sequences
 - `js/spacegroups.js`: symmetry operations for the space-group settings RCSR uses
-- `js/nets.js`: net library, edge detection, coordination checks, patch generation and bipartite colouring
+- `js/nets.js`: net library, edge detection, coordination checks, patch generation and bipartite coloring
 - `js/geometry.js`: solids using Manifold CSG (block rods, flares and bulges; molecular-model atoms, bonds and fittings; magnet pockets; print orientation) and the STL writer
 - `js/chem.js`: RDKit.js parsing, ring and connection-group detection, molecule-to-block and molecule-to-model conversion, presets and SBUs
 - `js/import3d.js`: 3D file import (MOL/SDF, MOL2, XYZ, PDB, CIF with symmetry expansion), bond and bond-order perception; whole-framework import (cut the linkages, group the monomers, match the net)

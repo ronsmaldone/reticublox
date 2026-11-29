@@ -711,18 +711,18 @@ export function importFramework(text, filename = '') {
         if (!types[lab]) { const dirs = nbrs[k].map(n => v3.norm(n.vec)); types[lab] = { label: lab, cn: dirs.length, dirs, count: 0, geometry: describeGeometry(dirs) }; }
         types[lab].count++;
       });
-      const colour = vs.map(() => -1);
+      const color = vs.map(() => -1);
       let bipartite = true;
       for (let s0 = 0; s0 < vs.length; s0++) {
-        if (colour[s0] !== -1) continue;
-        colour[s0] = 0;
+        if (color[s0] !== -1) continue;
+        color[s0] = 0;
         const q = [s0];
         for (let k = 0; k < q.length; k++) for (const n of nbrs[q[k]]) {
-          if (colour[n.j] === -1) { colour[n.j] = 1 - colour[q[k]]; q.push(n.j); } else if (colour[n.j] === colour[q[k]]) bipartite = false;
+          if (color[n.j] === -1) { color[n.j] = 1 - color[q[k]]; q.push(n.j); } else if (color[n.j] === color[q[k]]) bipartite = false;
         }
       }
       return {
-        key: 'cif', crystal: true, dim, cell: M, cart, nbrs, types, bipartite, colour,
+        key: 'cif', crystal: true, dim, cell: M, cart, nbrs, types, bipartite, color,
         net: { verts: vs.map(f => ({ t: labelOf[f.type] })), dim },
         vertsPerCell: vs.length, edgesPerCell: nbrs.reduce((a, x) => a + x.length, 0) / 2,
       };

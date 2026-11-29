@@ -14,13 +14,18 @@ import {
 import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
 import { encodeImage, trimImage } from './imageExport.js';
 import { parseRcsr, rcsrNet } from './rcsr.js';
-import { Viewer } from './viewer.js';
+import { Viewer, FINISHES } from './viewer.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const NODE_COLOURS = [0x5a6a80, 0x7a4fb5, 0x2f7d5b, 0xb5612f];
-const NODE_COLOURS_B = [0x8b97a8, 0xb79be0, 0x86c7a8, 0xe0a47a];
-const LINKER_COLOUR = 0x4f86d6;
+// Color presets: node colors by vertex type (nodesB: the S-out copies when nodes bond directly), linker.
+const PALETTES = {
+  default: { label: 'Default', nodes: ['#5a6a80', '#7a4fb5', '#2f7d5b', '#b5612f'], nodesB: ['#8b97a8', '#b79be0', '#86c7a8', '#e0a47a'], linker: '#4f86d6' },
+  vivid: { label: 'Vivid', nodes: ['#d7263d', '#1b998b', '#f46036', '#2e294e'], nodesB: ['#f28a97', '#7fd6cc', '#f9a98a', '#7d76a8'], linker: '#f4c430' },
+  pastel: { label: 'Pastel', nodes: ['#8fb0d3', '#bf9fd6', '#9fd1b3', '#f0bf94'], nodesB: ['#cfdeed', '#e0d0ec', '#d2eadc', '#f7dec8'], linker: '#f2df8f' },
+  earth: { label: 'Earth', nodes: ['#6b4f3a', '#7d8c4e', '#b5651d', '#4a5d6e'], nodesB: ['#a88b73', '#b6c28f', '#d9a36b', '#8a9cad'], linker: '#d8c3a5' },
+  mono: { label: 'Greyscale', nodes: ['#34373c', '#5e636b', '#24262a', '#7f848b'], nodesB: ['#9ea3aa', '#c3c7cc', '#7d8188', '#d6d9dd'], linker: '#e3e5e8' },
+};
 const GEOM_NOTE_NETS = ['tbo', 'ctn', 'bor', 'pts', 'pts_t', 'stp'];
 const GEOM_LABELS = {
   linear: 'Linear', bent120: 'Bent 120°', trigonal: 'Trigonal planar', square: 'Square planar', tetrahedral: 'Tetrahedral',
@@ -45,7 +50,8 @@ const state = {
   builder: store.get('builder', 'scratch'), // 'scratch' (steps 1–4) | 'cif' (from a crystal structure)
   cif: store.get('cif', null),               // { name, fw, scale, sel }
   cifError: '',
-  asmLook: store.get('asmLook', 'exact'),     // assembly preview: 'exact' printed parts | 'simple' sketch
+  asmLook: store.get('asmLook', 'exact'),
+  style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
 const W = state.wiz;
 let nextId = Math.max(0, ...state.parts.map(p => p.id)) + 1;
@@ -54,7 +60,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('style', state.style); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -881,7 +887,7 @@ function assemble(netKey, mode, specs, crystalScale = null) {
     const label = k.slice(2);
     if (mode === 'linker') spec.polarity = 'N';
     else {
-      const cols = new Set(patch.verts.filter(v => v.type === label).map(v => v.colour));
+      const cols = new Set(patch.verts.filter(v => v.type === label).map(v => v.color));
       spec.polarity = cols.size > 1 ? 'N+S' : cols.has(0) ? 'N' : 'S';
     }
     nodes[label] = addPart(spec).id;
@@ -907,14 +913,15 @@ function showBlock(spec, key) {
   if (!spec) { viewer.clear(); $('#viewInfo').textContent = ''; setWarnings([]); return; }
   try {
     const m = meshFor(spec, key);
-    viewer.showMesh(m.positions, spec.kind === 'linker' ? LINKER_COLOUR : NODE_COLOURS[0]);
+    viewer.showMesh(m.positions, hexNum(colorOf(colorKeyFor(spec, key))), { finish: state.style.finish, keepView });
     const b = m.bbox; const sz = [0, 1, 2].map(i => b.max[i] - b.min[i]);
     $('#viewInfo').textContent = `${spec.name} — ${fmt(sz[0], 0)} × ${fmt(sz[1], 0)} × ${fmt(sz[2], 0)} mm · ${spec.arms.length} magnets · ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`;
     setWarnings([...(spec.notes || []), ...checkSpec(spec, state.P)]);
   } catch (e) { console.error(e); setWarnings([`Could not build this block: ${e.message}`]); }
 }
 
-function refreshView() {
+function refreshView() { drawView(); renderStylePanel(); }
+function drawView() {
   $$('#viewMode button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
   $('#repsWrap').style.display = state.view === 'assembly' ? '' : 'none';
   $('#asmLook').style.display = state.view === 'assembly' ? '' : 'none';
@@ -1020,7 +1027,7 @@ function showAssembly() {
   for (const t of Object.values(an.types)) {
     const p = part(a.nodes?.[t.label]);
     if (!p) continue;
-    nodeLook[t.label] = { arm: meanArm(p.spec), hub: p.spec.hubRadius, sphere: p.spec.shape === 'sphere' ? sphereRadius(p.spec, state.P) : 0, bulges: p.spec.arms[0].bulges.map(b => b.t), colour: NODE_COLOURS[i % 4], colourB: NODE_COLOURS_B[i % 4], partId: p.id, model: modelLook(p.spec) };
+    nodeLook[t.label] = { arm: meanArm(p.spec), hub: p.spec.hubRadius, sphere: p.spec.shape === 'sphere' ? sphereRadius(p.spec, state.P) : 0, bulges: p.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('v:' + t.label)), colorB: hexNum(colorOf('v:' + t.label + ':S')), partId: p.id, model: modelLook(p.spec) };
     i++;
   }
   const lp = part(a.linker);
@@ -1036,14 +1043,15 @@ function showAssembly() {
   viewer.showAssembly(patch, {
     edge: E, nodeLook, dim: an.dim, direct: !lp,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
-    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), colour: LINKER_COLOUR, model: modelLook(lp.spec), ...exactLook(lp) } : null,
+    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null,
+    finish: state.style.finish, keepView,
   });
   setWarnings([]);
   const counts = {};
   let magnets = 0;
   for (const v of patch.verts) {
     const nl = nodeLook[v.type]; if (!nl) continue;
-    const pol = !lp && v.colour === 1 ? 'S' : 'N';
+    const pol = !lp && v.color === 1 ? 'S' : 'N';
     const key = `${part(nl.partId).spec.name}|${pol}`;
     counts[key] = (counts[key] || 0) + 1;
     magnets += an.types[v.type].cn;
@@ -1071,7 +1079,7 @@ function assemblyGuide() {
     `Magnets: ${P.magnetDiameter} x ${P.magnetThickness} mm discs (pocket ${(P.magnetDiameter + 2 * P.clearance).toFixed(2)} x ${(P.magnetThickness + P.clearance).toFixed(2)} mm).`, '',
     'POLARITY (important):',
     '  "N out": insert every magnet with its NORTH pole facing outwards. "S out": SOUTH pole outwards.',
-    '  "N & S out": print this block twice as often as one colour class and fill half with N-out, half with S-out',
+    '  "N & S out": print this block twice as often as one color class and fill half with N-out, half with S-out',
     '  magnets (counts in the bill of materials). Tip: stack all magnets in one column and mark the exposed face.',
     '  Press-fit, or add a drop of CA glue.', '',
     'PRINTING: no piece has a flat side. Linkers print standing on one magnet end; planar blocks and flat molecular models lie flat (use a brim); 3D pieces print with tree supports.',
@@ -1096,6 +1104,119 @@ $('#applyPrint').addEventListener('click', () => {
   meshCache.clear();
   save(); renderParts(); renderWizard(); refreshView();
 });
+
+// =====================================================================
+//  Style panel: colors, finish and block shapes, changed while viewing
+// =====================================================================
+let keepView = false; // redraw without moving the camera
+const hexNum = h => parseInt(h.slice(1), 16);
+const nodeIndex = label => Math.max(0, Object.keys(net(state.asm?.net ?? W.net ?? 'sql').types).indexOf(label));
+/** Color of a block, by slot key: 'v:<label>' (':S' = its S-out copies) or 'edge'. */
+function colorOf(key) {
+  if (state.style.colors[key]) return state.style.colors[key];
+  const pal = PALETTES[state.style.palette] || PALETTES.default;
+  if (key === 'edge') return pal.linker;
+  const [, label, s] = key.split(':');
+  return (s ? pal.nodesB : pal.nodes)[nodeIndex(label) % 4];
+}
+/** Which slot a shown block belongs to (for its color). */
+function colorKeyFor(spec, partKey) {
+  const id = partKey && +String(partKey).replace('part', '');
+  let k = null;
+  if (id && state.asm) {
+    if (state.asm.linker === id) k = 'edge';
+    for (const [l, pid] of Object.entries(state.asm.nodes || {})) if (pid === id) k = 'v:' + l;
+  }
+  if (!k && state.preview) k = state.builder === 'cif' && state.cif?.sel != null ? cifKey(state.cif.fw.types[state.cif.sel]) : W.open;
+  if (!k) k = spec.kind === 'linker' ? 'edge' : 'v:' + (Object.keys(state.asm?.nodes || {})[0] || '');
+  if (k !== 'edge' && spec.polarity === 'S' && !state.asm?.linker) k += ':S';
+  return k;
+}
+/** The blocks in view, each with a color key and a name. */
+function styleRows() {
+  const a = state.asm, part = id => state.parts.find(p => p.id === id);
+  if (state.view === 'assembly' && a) {
+    const rows = [];
+    for (const [label, id] of Object.entries(a.nodes || {})) {
+      const p = part(id); if (!p) continue;
+      if (a.linker) rows.push({ key: 'v:' + label, name: p.spec.name });
+      else {
+        if (p.spec.polarity !== 'S') rows.push({ key: 'v:' + label, name: p.spec.name + ' · N-out' });
+        if (p.spec.polarity !== 'N') rows.push({ key: 'v:' + label + ':S', name: p.spec.name + ' · S-out' });
+      }
+    }
+    if (a.linker && part(a.linker)) rows.push({ key: 'edge', name: part(a.linker).spec.name });
+    return rows;
+  }
+  const p = state.preview ? { spec: state.preview } : state.parts.find(p => p.id === state.selected);
+  return p?.spec ? [{ key: colorKeyFor(p.spec, p.id ? 'part' + p.id : null), name: p.spec.name }] : [];
+}
+const SHAPES = { node: [['hub', 'Hub & arms'], ['sphere', 'Sphere']], edge: [['rings', 'Ring bulges'], ['straight', 'Straight rod']] };
+function shapeRows() {
+  if (state.builder === 'cif') return '<p class="hint">Blocks from a CIF keep the molecule\'s own shape; colors and finish still apply.</p>';
+  if (!W.net || !state.asm) return '<p class="hint">Build the model (step 4) to change block shapes here.</p>';
+  return slotKeys().map(k => {
+    const s = slot(k), title = slotTitle(k);
+    if (s.source !== 'generic') return `<div class="srow"><span>${esc(title)}</span><span class="hint">${s.source === 'sbu' ? 'SBU' : 'molecule'}: its own shape</span></div>`;
+    const cur = s.generic.shape || (k === 'edge' ? 'rings' : 'hub');
+    return `<div class="srow"><span>${esc(title)}</span><div class="seg small">${SHAPES[k === 'edge' ? 'edge' : 'node'].map(([v, l]) =>
+      `<button data-sa="shape" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
+  }).join('');
+}
+function renderStylePanel() {
+  const el = $('#stylePanel');
+  $('#styleBtn').classList.toggle('on', !el.hidden);
+  if (el.hidden) return;
+  const rows = styleRows();
+  const swatch = p => [...p.nodes.slice(0, 3), p.linker].map(c => `<i style="background:${c}"></i>`).join('');
+  el.innerHTML = `<header><b>Style</b><button class="ghost" data-sa="close" title="Close">✕</button></header>
+    <h4>Colors</h4>
+    <div class="palettes">${Object.entries(PALETTES).map(([k, p]) => `<button data-sa="palette" data-v="${k}" class="${state.style.palette === k ? 'on' : ''}" title="${p.label}"><span class="sw">${swatch(p)}</span>${p.label}</button>`).join('')}</div>
+    ${rows.length ? rows.map(r => `<label class="crow"><input type="color" data-key="${r.key}" value="${colorOf(r.key)}"><span>${esc(r.name)}</span></label>`).join('') : '<p class="hint">Nothing to color yet.</p>'}
+    ${Object.keys(state.style.colors).length ? '<button class="ghost small" data-sa="resetcol">Reset to preset</button>' : ''}
+    <h4>Finish</h4>
+    <div class="seg small">${Object.entries(FINISHES).map(([k, f]) => `<button data-sa="finish" data-v="${k}" class="${state.style.finish === k ? 'on' : ''}">${f.label}</button>`).join('')}</div>
+    <h4>Block shapes</h4>
+    ${shapeRows()}
+    <p class="hint">Changing a shape rebuilds the parts to print. Saved images use these colors and finish, on a transparent background.</p>`;
+}
+function restyleShape(key, v) {
+  const s = slot(key), g = s.generic;
+  if ((g.shape || (key === 'edge' ? 'rings' : 'hub')) === v) return;
+  if (key !== 'edge') g.arm = null; // each node style has its own default size
+  g.shape = v;
+  const view = state.view, reps = state.asm?.reps;
+  keepView = true;
+  try {
+    buildModel(); // new parts and assembly
+    if (state.asm && reps) { state.asm.reps = reps; $('#asmReps').value = reps; }
+    state.view = view;
+    if (view === 'block' && state.asm) state.selected = key === 'edge' ? state.asm.linker : state.asm.nodes[key.slice(2)];
+    save(); renderParts(); refreshView();
+  } finally { keepView = false; }
+}
+$('#styleBtn').addEventListener('click', () => { $('#stylePanel').hidden = !$('#stylePanel').hidden; renderStylePanel(); });
+$('#stylePanel').addEventListener('click', e => {
+  const b = e.target.closest('[data-sa]'); if (!b) return;
+  const v = b.dataset.v;
+  switch (b.dataset.sa) {
+    case 'close': $('#stylePanel').hidden = true; renderStylePanel(); return;
+    case 'palette': state.style.palette = v; state.style.colors = {}; break;
+    case 'resetcol': state.style.colors = {}; break;
+    case 'finish': state.style.finish = v; break;
+    case 'shape': restyleShape(b.dataset.k, v); return;
+    default: return;
+  }
+  save(); keepView = true; try { refreshView(); } finally { keepView = false; }
+});
+let colorFrame = 0;
+$('#stylePanel').addEventListener('input', e => {
+  const key = e.target.dataset.key; if (!key) return;
+  state.style.colors[key] = e.target.value;
+  cancelAnimationFrame(colorFrame);
+  colorFrame = requestAnimationFrame(() => { keepView = true; try { drawView(); } finally { keepView = false; } }); // the panel stays put while the picker is open
+});
+$('#stylePanel').addEventListener('change', e => { if (e.target.dataset.key) { save(); renderStylePanel(); } });
 
 $('#viewMode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;

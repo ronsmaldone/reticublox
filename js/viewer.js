@@ -4,6 +4,15 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { v3 } from './nets.js';
 import { alignDirs, apply } from './rot.js';
 
+/** Surface finishes for the preview (and saved images): three.js roughness / metalness. */
+export const FINISHES = {
+  matte: { label: 'Matte', roughness: 0.85, metalness: 0 },
+  satin: { label: 'Satin', roughness: 0.5, metalness: 0.05 },
+  glossy: { label: 'Glossy', roughness: 0.18, metalness: 0.08 },
+  metal: { label: 'Metallic', roughness: 0.32, metalness: 0.65 },
+};
+const material = (color, finish = 'satin') => new THREE.MeshStandardMaterial({ color: color, ...(({ roughness, metalness }) => ({ roughness, metalness }))(FINISHES[finish] || FINISHES.satin) });
+
 export class Viewer {
   constructor(host) {
     this.host = host;
@@ -32,7 +41,7 @@ export class Viewer {
   setTheme() {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
     this.scene.background = new THREE.Color(dark ? 0x1b1f24 : 0xf3f4f6);
-    this.gridColours = dark ? [0x3a4048, 0x2a2f36] : [0xc9ced6, 0xe1e4e8];
+    this.gridColors = dark ? [0x3a4048, 0x2a2f36] : [0xc9ced6, 0xe1e4e8];
   }
 
   resize() {
@@ -51,7 +60,7 @@ export class Viewer {
 
   addGrid(size, z = 0) {
     const n = Math.max(10, Math.round(size / 10));
-    this.grid = new THREE.GridHelper(n * 10, n, ...this.gridColours);
+    this.grid = new THREE.GridHelper(n * 10, n, ...this.gridColors);
     this.grid.rotation.x = Math.PI / 2;
     this.grid.position.z = z;
     this.scene.add(this.grid);
@@ -60,8 +69,8 @@ export class Viewer {
   frame(box, keepView = false) {
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() / 2 || 50;
-    this.controls.target.copy(c);
     if (!keepView) {
+      this.controls.target.copy(c);
       const dir = new THREE.Vector3(0.55, -0.75, 0.65).normalize();
       this.camera.position.copy(c).addScaledVector(dir, r * 3.3);
     }
@@ -70,23 +79,23 @@ export class Viewer {
   }
 
   /** Show the exact printable mesh (flat triangle array, mm). */
-  showMesh(positions, colour = 0x3d4b5c) {
+  showMesh(positions, color = 0x3d4b5c, { finish = 'satin', keepView = false } = {}) {
     this.clear();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.05, flatShading: false }));
+    const m = new THREE.Mesh(g, material(color, finish));
     this.content.add(m);
     g.computeBoundingBox();
     const box = g.boundingBox;
     this.addGrid(Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 1.6, 0);
-    this.frame(box);
+    this.frame(box, keepView);
   }
 
   /**
    * Assembled patch.
-   * patch: { verts:[{pos, dirs, type, colour}], edges:[[p,q]] } in net units (edge = 1)
-   * look: { edge: mm, nodeLook: {type: {arm, hub, bulges:[t], colour, mesh?, dirs?}}, linker: {len, bulges:[t], mesh?, dirs?} | null, P }
+   * patch: { verts:[{pos, dirs, type, color}], edges:[[p,q]] } in net units (edge = 1)
+   * look: { edge: mm, nodeLook: {type: {arm, hub, bulges:[t], color, mesh?, dirs?}}, linker: {len, bulges:[t], mesh?, dirs?} | null, P }
    * mesh (exact view): the printable part's triangles in its own frame, arms along `dirs`; each copy is
    * turned onto the net's edges. Without it, or if it can't be posed, the simple ball-and-rod sketch is drawn.
    */
@@ -95,7 +104,7 @@ export class Viewer {
     const P = look.P;
     const seg = 24;
     const mats = {};
-    const mat = c => (mats[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+    const mat = c => (mats[c] ??= material(c, look.finish));
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, seg, 1, true); // along y
     const sphere = new THREE.SphereGeometry(1, seg, seg / 2);
     const cone = new THREE.CylinderGeometry(1, P.rodRadius / P.flareR, 1, seg, 1, false); // top r=1 (flare), bottom r=rod/flare
@@ -163,7 +172,7 @@ export class Viewer {
       const nl = look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.mul(v.pos, E);
-      const m = mat(look.direct && v.colour === 1 ? nl.colourB : nl.colour);
+      const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       if (nl.mesh) { const Rx = pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { exact(nl.mesh, m, pos, Rx); continue; } }
       const R = nl.model && pose(nl.model, v.dirs);
       if (R) { drawModel(m, nl.model, pos, R); continue; }
@@ -172,7 +181,7 @@ export class Viewer {
       for (const d of v.dirs) armMesh(m, pos, d, nl.arm, nl.bulges);
     }
     if (look.linker) {
-      const m = mat(look.linker.colour);
+      const m = mat(look.linker.color);
       for (const [p, q] of patch.edges) {
         const a = v3.mul(p, E), b = v3.mul(q, E);
         const mid = v3.mul(v3.add(a, b), 0.5);
@@ -190,7 +199,7 @@ export class Viewer {
     }
     const box = new THREE.Box3().setFromObject(this.content);
     if (look.dim === 2) this.addGrid(Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 1.3, box.min.z);
-    this.frame(box);
+    this.frame(box, look.keepView);
   }
 
   /**

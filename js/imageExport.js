@@ -71,14 +71,14 @@ async function tiff({ width: w, height: h, data }, dpi) {
   return buf;
 }
 
-// ---------------- GIF: 255 colours (median cut) + one fully transparent index ----------------
+// ---------------- GIF: 255 colors (median cut) + one fully transparent index ----------------
 function gif({ width: w, height: h, data }) {
   const n = w * h, opaque = i => data[i * 4 + 3] >= 128;
   // palette from a sample of the opaque pixels
   const step = Math.max(1, Math.floor(n / 120000)), sample = [];
   for (let i = 0; i < n; i += step) if (opaque(i)) sample.push([data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]);
   const palette = medianCut(sample.length ? sample : [[0, 0, 0]], 255);
-  const T = palette.length; // transparent index, after the colours
+  const T = palette.length; // transparent index, after the colors
   const cache = new Map(), idx = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     if (!opaque(i)) { idx[i] = T; continue; }
@@ -97,7 +97,7 @@ function gif({ width: w, height: h, data }) {
   const out = [];
   const u16 = x => out.push(x & 255, x >> 8);
   out.push(...'GIF89a'.split('').map(c => c.charCodeAt(0)));
-  u16(w); u16(h); out.push(0xf7, 0, 0); // global colour table, 256 entries
+  u16(w); u16(h); out.push(0xf7, 0, 0); // global color table, 256 entries
   for (let j = 0; j < 256; j++) out.push(...(palette[j] || [0, 0, 0]));
   out.push(0x21, 0xf9, 4, 0x01, 0, 0, T, 0); // graphic control: transparent index T
   out.push(0x2c); u16(0); u16(0); u16(w); u16(h); out.push(0);
