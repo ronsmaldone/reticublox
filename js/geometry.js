@@ -8,7 +8,8 @@
 //            bulges: [{ t: mm from centre, r: mm }] }],
 //   polarity: 'N' | 'S',              // which magnet pole faces outwards
 //   shape: 'hub' | 'sphere'           // nodes: hub + arms (default), or one ball with a facet per magnet
-//        | 'rings' | 'straight'       // linkers: ring bulges (default), or a plain round rod
+//        | 'rings' | 'straight'       // linkers: ring bulges (default), or a straight rod
+//   flanged: true                    // straight rod: thin rod flaring out round each magnet (else plain)
 // }
 import Module from '../vendor/manifold.js';
 import { v3 } from './nets.js';
@@ -53,7 +54,7 @@ export function checkSpec(spec, P) {
   if (P.flareLength < P.magnetThickness + P.clearance + 1)
     w.push('Flare is shorter than the magnet pocket — increase flare length.');
   const hub = spec.hubRadius || P.rodRadius;
-  if (spec.shape === 'sphere' || spec.shape === 'straight') {
+  if (spec.shape === 'sphere' || (spec.shape === 'straight' && !spec.flanged)) {
     // no thin rods or flares to check
   } else if (spec.model) {
     spec.arms.forEach((a, i) => {
@@ -132,8 +133,8 @@ export function buildSolid(spec, P, { inPlace = false } = {}) {
     for (const a of spec.arms) { const t = ball.trimByPlane(v3.mul(a.dir, -1), -a.length); ball.delete(); ball = t; }
     return finish([ball], spec, P, pocketR, pocketH, seg, inPlace);
   }
-  if (spec.shape === 'straight') {
-    // a plain rod from magnet face to magnet face
+  if (spec.shape === 'straight' && !spec.flanged) {
+    // a plain rod from magnet face to magnet face (a flanged rod is two plain arms: built below)
     const [a0, a1] = spec.arms;
     parts.push(Manifold.cylinder(a0.length + a1.length, straightRadius(P), straightRadius(P), seg).transform(alignZ(a0.dir, armTip(a1))));
     return finish(parts, spec, P, pocketR, pocketH, seg, inPlace);
@@ -360,7 +361,7 @@ export function makeNodeSpec({ name, dirs, armLength, hubRadius, bulgesPerArm = 
 }
 
 /** Straight ditopic linker of total magnet-face-to-face length L with n ring bulges. */
-export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity = 'S', spacing, shape = 'rings' }) {
+export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity = 'S', spacing, shape = 'rings', flanged = false }) {
   const half = length / 2;
   if (shape === 'straight') rings = 0;
   // ring centres spaced like a para-oligophenylene: `spacing` mm apart, centred on the middle
@@ -372,5 +373,5 @@ export function makeLinkerSpec({ name, length, rings = 1, bulgeRadius, polarity 
     dir: [sign, 0, 0], length: half,
     bulges: ts.filter(t => sign * t > 1e-6).map(t => ({ t: Math.abs(t), r: bulgeRadius })),
   });
-  return { name, kind: 'linker', hubRadius: centre ? bulgeRadius : 0, polarity, shape, arms: [arm(1), arm(-1)] };
+  return { name, kind: 'linker', hubRadius: centre ? bulgeRadius : 0, polarity, shape, ...(shape === 'straight' && flanged ? { flanged: true } : {}), arms: [arm(1), arm(-1)] };
 }

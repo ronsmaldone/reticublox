@@ -20,9 +20,12 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
-    this.camera.up.set(0, 0, 1);
-    this.camera.position.set(120, -160, 140);
+    // two cameras, one in use: perspective (default) or orthographic (parallel lines stay parallel)
+    this.persp = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
+    this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 20000);
+    for (const c of [this.persp, this.ortho]) { c.up.set(0, 0, 1); c.position.set(120, -160, 140); }
+    this.orthoH = 200; // height of the orthographic view at zoom 1, mm
+    this.camera = this.persp;
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
@@ -105,8 +108,41 @@ export class Viewer {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.persp.aspect = w / h;
+    this.persp.updateProjectionMatrix();
+    this.setOrthoFrustum();
+  }
+  setOrthoFrustum() {
+    const a = (this.host.clientWidth / this.host.clientHeight) || 1, h = this.orthoH / 2;
+    Object.assign(this.ortho, { left: -h * a, right: h * a, top: h, bottom: -h });
+    this.ortho.updateProjectionMatrix();
+  }
+  get projection() { return this.camera === this.ortho ? 'ortho' : 'persp'; }
+  /**
+   * Switch between 'persp' and 'ortho', keeping the view direction, the point looked at and the size
+   * of the model on screen (at the distance of that point).
+   */
+  setProjection(mode) {
+    const next = mode === 'ortho' ? this.ortho : this.persp;
+    if (next === this.camera) return;
+    const prev = this.camera, target = this.controls.target, tanHalf = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
+    const offset = prev.position.clone().sub(target), dist = offset.length() || 1;
+    if (next === this.ortho) {
+      this.orthoH = 2 * dist * tanHalf; // what the perspective camera sees at the target
+      next.zoom = 1;
+      next.position.copy(prev.position);
+    } else {
+      const visible = this.orthoH / (prev.zoom || 1);
+      next.position.copy(target).add(offset.normalize().multiplyScalar(visible / (2 * tanHalf)));
+    }
+    next.near = prev.near; next.far = prev.far;
+    next.up.copy(prev.up);
+    next.lookAt(target);
+    this.camera = next;
+    this.controls.object = next;
+    this.setOrthoFrustum();
+    this.persp.updateProjectionMatrix();
+    this.controls.update();
   }
 
   clear() {
@@ -133,6 +169,10 @@ export class Viewer {
       this.controls.target.copy(c);
       const dir = new THREE.Vector3(0.55, -0.75, 0.65).normalize();
       this.camera.position.copy(c).addScaledVector(dir, r * 3.3);
+      // the orthographic view shows what the perspective one would at the target
+      this.orthoH = 2 * r * 3.3 * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
+      this.ortho.zoom = 1;
+      this.setOrthoFrustum();
     }
     this.camera.near = r / 100; this.camera.far = r * 50;
     this.camera.updateProjectionMatrix();

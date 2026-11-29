@@ -155,6 +155,8 @@ label.inline input, label.inline select { width: auto; display: inline-block; ma
 .editbar[hidden] { display: none; }
 .editbar .eb { display: inline-flex; gap: 6px; }
 .editbar button { font-size: 12px; padding: 4px 10px; }
+#projSeg { margin: 0; }
+#projSeg button { font-size: 12px; }
 #styleBtn { font-size: 12px; padding: 4px 10px; white-space: nowrap; }
 #styleBtn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .stylepanel { position: absolute; top: 10px; right: 10px; z-index: 5; width: 270px; max-height: calc(100% - 20px); box-sizing: border-box; overflow-y: auto;

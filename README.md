@@ -62,7 +62,7 @@ Each generic card in **Build from scratch** has a **Style** choice:
 | Block | Styles |
 |---|---|
 | Node | **Hub & arms**: a hub sphere with rods, optional ring bulges and flared magnet ends.<br>**Sphere**: one ball with a small flat facet and magnet at each connection, for ball-and-stick models. Its size is set by "Centre → magnet face" (16 mm gives a 35 mm ball). |
-| Linker | **Ring bulges**: a rod with one bulge per aromatic ring.<br>**Straight rod**: a plain round rod with a magnet flush in each end. |
+| Linker | **Ring bulges**: a rod with one bulge per aromatic ring.<br>**Straight rod**, with either end:<br>· **Plain**: a uniform round rod with a magnet flush in each end.<br>· **Flanged**: a thinner rod that flares out round the magnet at each end, like the node arms. |
 
 No block has a flat side: every piece is round all over. Linkers print standing on one magnet end. Planar nodes and flat molecular models print lying flat on their round underside (use a brim). Sphere nodes and 3D pieces print with tree supports.
 
@@ -198,6 +198,8 @@ The Assembly preview closes rings that cross the cell boundary and removes nodes
 
 By default the preview shows the **exact parts**: each copy is the real printed mesh (flares, facets, bulges, magnet pockets), turned onto its place in the net, so you see the finished model before printing. Switch to **Simple** for a quick ball-and-rod sketch.
 
+**Perspective / Orthographic** (in the 3D view's toolbar) switches the camera. Perspective shows depth; orthographic keeps parallel lines parallel, so angles and lengths read true, which suits figures and checking a net's geometry. Switching keeps the view direction and size, and the choice is remembered. Saved images use the current camera.
+
 **✎ Edit blocks** (in the Assembled model view) lets you change which blocks are in the model:
 
 - **Remove:** click a node or a linker. A node takes its linkers with it.
@@ -211,7 +213,7 @@ The bill of materials and magnet count follow your edits, and the edits are kept
 
 - **Colors:** five presets (Default, Vivid, Pastel, Earth, Greyscale), and a color picker for each block in view. When nodes bond directly, the N-out and S-out copies have separate colors. **Reset to preset** clears your own picks.
 - **Finish:** Matte, Satin, Glossy or Metallic.
-- **Block shapes** (Build from scratch): switch each generic node between Hub & arms and Sphere, and the linker between Ring bulges and Straight rod. The parts to print are rebuilt straight away, and the camera stays where it is. Molecule, SBU and CIF blocks keep their own shapes.
+- **Block shapes** (Build from scratch): switch each generic node between Hub & arms and Sphere, and the linker between Ring bulges and Straight rod (with plain or flanged ends). The parts to print are rebuilt straight away, and the camera stays where it is. Molecule, SBU and CIF blocks keep their own shapes.
 
 The colors and finish are remembered, and saved images use them.
 

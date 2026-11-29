@@ -73,7 +73,7 @@ function ensurePrintable(spec) {
   const P = state.P;
   const notes = [];
   const minLen = spec.shape === 'sphere' ? P.magnetThickness + P.clearance + 4 // pocket + floor inside the ball
-    : spec.shape === 'straight' ? P.magnetThickness + P.clearance + 2
+    : spec.shape === 'straight' && !spec.flanged ? P.magnetThickness + P.clearance + 2
     : Math.max(spec.hubRadius || 0, P.rodRadius) + P.flareLength + 2;
   for (const a of spec.arms) {
     if (a.length < minLen) { notes.push(`Arm lengthened from ${fmt(a.length)} to ${fmt(minLen)} mm (printable minimum).`); a.length = minLen; }
@@ -151,7 +151,7 @@ function slotSpec(key) {
   try {
     if (s.source === 'generic') {
       spec = key === 'edge'
-        ? makeLinkerSpec({ name: s.generic.shape === 'straight' ? `${W.net} linker (straight rod)` : `${W.net} linker (${s.generic.rings} ring${s.generic.rings === 1 ? '' : 's'})`, length: +s.generic.length, rings: +s.generic.rings, bulgeRadius: P.bulgeRadius, shape: s.generic.shape || 'rings' })
+        ? makeLinkerSpec({ name: s.generic.shape === 'straight' ? `${W.net} linker (straight rod${s.generic.flanged ? ', flanged' : ''})` : `${W.net} linker (${s.generic.rings} ring${s.generic.rings === 1 ? '' : 's'})`, length: +s.generic.length, rings: +s.generic.rings, bulgeRadius: P.bulgeRadius, shape: s.generic.shape || 'rings', flanged: !!s.generic.flanged })
         : makeNodeSpec({ name: `${W.net} node${multi ? ' ' + label : ''} (${t.cn}-c${s.generic.shape === 'sphere' ? ', sphere' : ''})`, dirs: t.dirs, armLength: +(s.generic.arm ?? defaultArm(s.generic.shape)), hubRadius: P.hubRadius, bulgesPerArm: +s.generic.bulges, bulgeRadius: P.bulgeRadius, flareLength: P.flareLength, shape: s.generic.shape || 'hub' });
     } else if (s.source === 'sbu') {
       if (!s.sbu) return { error: 'Choose a metal cluster.' };
@@ -376,8 +376,14 @@ function editor(key, r) {
     const shape = s.generic.shape || (key === 'edge' ? 'rings' : 'hub');
     const styles = key === 'edge' ? [['rings', 'Ring bulges'], ['straight', 'Straight rod']] : [['hub', 'Hub & arms'], ['sphere', 'Sphere']];
     const styleSeg = `<div class="lbl">Style</div><div class="seg small">${styles.map(([v, l]) => `<button data-act="gshape" data-v="${v}" class="${shape === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    if (key === 'edge' && shape === 'straight') return `${styleSeg}<div class="grid2">${numField('Length, magnet face to face <span class="unit">mm</span>', 'generic.length', s.generic.length, 'min="20" step="2"')}</div>
-         <p class="hint">A plain round rod, ${fmt(2 * straightRadius(state.P), 1)} mm thick, with a magnet flush in each end. Prints standing on one end: round all over, no supports.</p>`;
+    if (key === 'edge' && shape === 'straight') {
+      const fl = !!s.generic.flanged;
+      return `${styleSeg}<div class="lbl">Ends</div><div class="seg small">${[['plain', 'Plain', false], ['flanged', 'Flanged', true]].map(([v, l, f]) => `<button data-act="gflange" data-v="${v}" class="${fl === f ? 'on' : ''}">${l}</button>`).join('')}</div>
+         <div class="grid2">${numField('Length, magnet face to face <span class="unit">mm</span>', 'generic.length', s.generic.length, 'min="20" step="2"')}</div>
+         <p class="hint">${fl
+           ? `A ${fmt(2 * state.P.rodRadius, 1)} mm rod that flares out to ${fmt(2 * effectiveFlareRadius(state.P), 1)} mm round the magnet at each end, like the node arms.`
+           : `A plain round rod, ${fmt(2 * straightRadius(state.P), 1)} mm thick, with a magnet flush in each end.`} Prints standing on one end: round all over, no supports.</p>`;
+    }
     if (key !== 'edge' && shape === 'sphere') return `${styleSeg}<div class="grid2">${numField('Centre → magnet face <span class="unit">mm</span>', 'generic.arm', s.generic.arm ?? defaultArm('sphere'), 'min="8" step="1"')}</div>
          <p class="hint">One ball, ${r?.spec ? fmt(2 * sphereRadius(r.spec, state.P), 0) : '–'} mm across, with a small flat facet and magnet at each connection, pointing exactly along the ${W.net} edges.</p>`;
     return key === 'edge'
@@ -506,6 +512,7 @@ $('#wizard').addEventListener('click', e => {
     case 'loadsmiles': loadSlotMolecule(key, el.closest('.row').querySelector('input').value, 'Custom molecule'); break;
     case 'draw': openDraw(key); return;
     case 'rmconn': toggleConn(key, +v); return;
+    case 'gflange': slot(key).generic.flanged = v === 'flanged'; previewSlot(key); break;
     case 'gshape': { const g = slot(key).generic; if (g.shape !== v && key !== 'edge') g.arm = null; g.shape = v; previewSlot(key); break; } // each node style has its own default size
     case 'clearconns': { const s = slot(key); if (s.mol) { s.mol.conns = []; s.mol.group = 'manual'; } previewSlot(key); break; }
     case 'import': importFor = key; fileIn.value = ''; fileIn.click(); return;
@@ -877,6 +884,9 @@ function buildModel() {
 }
 /** Turn block specs (keyed 'v:<label>' / 'edge') into parts and set up the assembled model. */
 function assemble(netKey, mode, specs, crystalScale = null) {
+  // which slot the selected part was (its id changes when the parts are rebuilt)
+  const oldAsm = state.asm, selSlot = oldAsm && state.selected != null
+    ? (oldAsm.linker === state.selected ? 'edge' : Object.entries(oldAsm.nodes || {}).find(([, id]) => id === state.selected)?.[0]) : null;
   state.parts = state.parts.filter(p => p.source !== 'wizard');
   const an = net(netKey);
   const patch = buildPatch(an, 2);
@@ -894,6 +904,8 @@ function assemble(netKey, mode, specs, crystalScale = null) {
     nodes[label] = addPart(spec).id;
   }
   const prev = state.asm;
+  if (selSlot) state.selected = selSlot === 'edge' ? linker : nodes[selSlot] ?? null;
+  if (!state.parts.some(p => p.id === state.selected)) state.selected = null;
   state.asm = { net: netKey, nodes, linker, reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
   if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
   else undoStack = [];
@@ -936,7 +948,8 @@ function drawView() {
   if (state.view !== 'assembly') { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; }
   if (state.view === 'assembly') return showAssembly();
   if (state.preview) return showBlock(state.preview, null);
-  const p = state.parts.find(p => p.id === state.selected);
+  let p = state.parts.find(p => p.id === state.selected);
+  if (!p && state.parts.length) { p = state.parts[0]; state.selected = p.id; renderParts(); } // the selected part was rebuilt or removed
   showBlock(p?.spec, p ? 'part' + p.id : null);
 }
 
@@ -1091,7 +1104,7 @@ function showAssembly() {
   viewer.showAssembly(patch, {
     edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
-    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null,
+    linker: lp ? { len: linkLen, rod: lp.spec.shape === 'straight' && !lp.spec.flanged ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null,
     finish: state.style.finish, keepView,
   });
   setWarnings([]);
@@ -1261,8 +1274,10 @@ function shapeRows() {
     const s = slot(k), title = slotTitle(k);
     if (s.source !== 'generic') return `<div class="srow"><span>${esc(title)}</span><span class="hint">${s.source === 'sbu' ? 'SBU' : 'molecule'}: its own shape</span></div>`;
     const cur = s.generic.shape || (k === 'edge' ? 'rings' : 'hub');
+    const ends = k === 'edge' && cur === 'straight' ? `<div class="seg small">${[['plain', 'Plain ends'], ['flanged', 'Flanged ends']].map(([v, l]) =>
+      `<button data-sa="flange" data-k="${k}" data-v="${v}" class="${!!s.generic.flanged === (v === 'flanged') ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
     return `<div class="srow"><span>${esc(title)}</span><div class="seg small">${SHAPES[k === 'edge' ? 'edge' : 'node'].map(([v, l]) =>
-      `<button data-sa="shape" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
+      `<button data-sa="shape" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>${ends}</div>`;
   }).join('');
 }
 function renderStylePanel() {
@@ -1308,6 +1323,16 @@ function restyleShape(key, v) {
   if ((g.shape || (key === 'edge' ? 'rings' : 'hub')) === v) return;
   if (key !== 'edge') g.arm = null; // each node style has its own default size
   g.shape = v;
+  rebuildFromStyle(key);
+}
+function restyleFlange(key, flanged) {
+  const g = slot(key).generic;
+  if (!!g.flanged === flanged) return;
+  g.flanged = flanged;
+  rebuildFromStyle(key);
+}
+/** Rebuild the parts after a style change, keeping the view, the camera and the model size. */
+function rebuildFromStyle(key) {
   const view = state.view, reps = state.asm?.reps;
   keepView = true;
   try {
@@ -1330,6 +1355,7 @@ $('#stylePanel').addEventListener('click', e => {
     case 'byel': state.style.byElement = b.checked; break;
     case 'resetel': state.style.elementColors = {}; break;
     case 'shape': restyleShape(b.dataset.k, v); return;
+    case 'flange': restyleFlange(b.dataset.k, v === 'flanged'); return;
     default: return;
   }
   save(); keepView = true; try { refreshView(); } finally { keepView = false; }
@@ -1349,6 +1375,13 @@ $('#stylePanel').addEventListener('change', e => {
   if (e.target.dataset.key) { save(); renderStylePanel(); }
 });
 
+$('#projSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  viewer.setProjection(b.dataset.p);
+  store.set('projection', viewer.projection);
+  $$('#projSeg button').forEach(x => x.classList.toggle('on', x.dataset.p === viewer.projection));
+});
+
 $('#viewMode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   state.view = b.dataset.v;
@@ -1359,6 +1392,8 @@ $('#viewMode').addEventListener('click', e => {
 // ---------------- boot ----------------
 (async function boot() {
   viewer = new Viewer($('#viewer'));
+  viewer.setProjection(store.get('projection', 'persp'));
+  $$('#projSeg button').forEach(b => b.classList.toggle('on', b.dataset.p === viewer.projection));
   registerCifNet();
   registerRcsrNets();
   if (W.net && !NETS[W.net]) Object.assign(W, freshWiz());
