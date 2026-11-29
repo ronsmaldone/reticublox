@@ -13,6 +13,7 @@ import {
 } from './chem.js';
 import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
 import { encodeImage, trimImage } from './imageExport.js';
+import { parseRcsr, rcsrNet } from './rcsr.js';
 import { Viewer } from './viewer.js';
 
 const $ = s => document.querySelector(s);
@@ -229,10 +230,68 @@ function step2() {
 function cnLabel(k) { return [...new Set(Object.values(net(k).types).map(t => t.cn))].sort((a, b) => a - b).join(',') + '-c'; }
 function netRow(k) {
   const n = NETS[k], ex = n[W.cls];
+  if (n.rcsr) {
+    const spread = n.edgeSpread > 0.05 ? ` · edges differ by up to ${Math.round(n.edgeSpread * 100)}%` : '';
+    const about = [...(n.names || []).filter(x => x !== n.title).slice(0, 2), ...(n.keywords || []).slice(0, 2)].join(', ');
+    return `<button class="netrow rcsr ${W.net === k ? 'on' : ''}" data-act="net" data-v="${k}">
+      <span class="nk">${esc(n.rcsr)}</span><span class="nt">${esc(n.title)}</span><span class="nsg">${esc(n.sg)} · ${cnLabel(k)} <span class="rmnet" data-act="rcsrdel" data-v="${k}" title="Remove from the list">✕</span></span>
+      <small>From RCSR${about ? ' · ' + esc(about) : ''}${spread}</small></button>`;
+  }
   return `<button class="netrow ${W.net === k ? 'on' : ''} ${ex ? '' : 'dim'}" data-act="net" data-v="${k}">
     <span class="nk">${k.replace('_t', '')}</span><span class="nt">${n.title}</span><span class="nsg">${n.sg} · ${cnLabel(k)}</span>
     <small>${ex ? esc(ex) : `No common ${CLS[W.cls]} examples — still buildable`}</small></button>`;
 }
+
+// ---------------- nets from the RCSR (rcsr.net) ----------------
+// A net is added from text copied off its rcsr.net page, or picked by name from RCSR's data file
+// (3dall.txt / 2dall.txt). Added nets join NETS under the key 'rcsr-<name>' and are remembered.
+let rcsrFile = null; // { name, recs: Map name → record } — the loaded data file (memory only: it is large)
+let rcsrMsg = '';
+const rcsrKey = name => 'rcsr-' + name;
+function registerRcsrNets() {
+  for (const [k, n] of Object.entries(store.get('rcsrNets', {}))) { NETS[k] = n; netCache.delete(k); }
+}
+function addRcsrNet(rec) {
+  let res;
+  try { res = rcsrNet(rec); } catch (e) { rcsrMsg = `⚠ ${e.message}`; return; }
+  const { net: n, report } = res;
+  if (!report.ok) { rcsrMsg = `⚠ ${rec.name} could not be built from RCSR's data: ${report.problems[0]}.`; return; }
+  const k = rcsrKey(rec.name);
+  NETS[k] = n; netCache.delete(k);
+  const saved = store.get('rcsrNets', {}); saved[k] = n; store.set('rcsrNets', saved);
+  rcsrMsg = `Added ${rec.name}: ${report.vertsPerCell} vertices and ${report.edgesPerCell} edges per cell${report.csMatch ? ', coordination sequences match RCSR' : ''}.` +
+    (report.edgeSpread > 0.05 ? ` Its edges differ in length by up to ${Math.round(report.edgeSpread * 100)}%, so generic linkers won't all fit exactly.` : '');
+  if (W.dim !== n.dim) { W.dim = n.dim; }
+  selectNet(k);
+}
+function rcsrBox() {
+  const names = rcsrFile ? [...rcsrFile.recs.values()].filter(r => r.dim === W.dim).map(r => r.name) : [];
+  return `<div class="rcsrbox">
+    <div class="sghead">Any net from the RCSR</div>
+    <p class="hint">Open the net's page on <a href="http://rcsr.net/${W.dim === 2 ? 'layers' : 'nets'}" target="_blank" rel="noopener">rcsr.net</a>, select all (⌘A / Ctrl+A), copy, and paste it here. The space group, cell and coordinates are enough: the app builds the net and checks it against RCSR's coordination sequences.</p>
+    <textarea id="rcsrPaste" rows="3" placeholder="Paste a net's page from rcsr.net…"></textarea>
+    <div class="row"><button data-act="rcsradd">Add net</button><button class="ghost" data-act="rcsrfile">⤓ Load RCSR data file…</button></div>
+    ${rcsrFile ? `<div class="row"><input id="rcsrName" list="rcsrNames" placeholder="Net name, e.g. ${W.dim === 2 ? 'kgm' : 'pto'}" autocomplete="off"><button data-act="rcsrpick">Add</button></div>
+      <datalist id="rcsrNames">${names.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <p class="hint">${esc(rcsrFile.name)}: ${names.length} ${W.dim === 2 ? '2D' : '3D'} nets.</p>`
+    : `<p class="hint">Or load RCSR's whole list once and pick nets by name: save <a href="http://rcsr.net/data/3dall.txt" target="_blank" rel="noopener">3dall.txt</a> (3D nets) or <a href="http://rcsr.net/data/2dall.txt" target="_blank" rel="noopener">2dall.txt</a> (2D layers) from rcsr.net, then load it here.</p>`}
+    ${rcsrMsg ? `<p class="hint ${rcsrMsg.startsWith('⚠') ? 'warn' : ''}">${esc(rcsrMsg)}</p>` : ''}
+  </div>`;
+}
+const rcsrIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.txt,text/plain', hidden: true });
+document.body.append(rcsrIn);
+rcsrIn.addEventListener('change', async () => {
+  const f = rcsrIn.files[0]; if (!f) return;
+  status('Reading RCSR data…');
+  const recs = parseRcsr(await f.text());
+  status('Ready');
+  if (!recs.length) { rcsrMsg = `⚠ ${f.name} doesn't look like an RCSR data file (3dall.txt or 2dall.txt).`; renderWizard(); return; }
+  rcsrFile = { name: f.name, recs: new Map(recs.map(r => [r.name, r])) };
+  rcsrMsg = '';
+  if (recs.every(r => r.dim === 2) && W.dim !== 2) W.dim = 2;
+  if (recs.every(r => r.dim === 3) && W.dim !== 3) W.dim = 3;
+  renderWizard();
+});
 function step3() {
   const keys = Object.keys(NETS).filter(k => NETS[k].dim === W.dim);
   let list;
@@ -246,7 +305,7 @@ function step3() {
   }
   return stepShell(3, 'Topology', W.net ? `${W.net.replace('_t', '')} · ${NETS[W.net].title}` : '', `
     <div class="seg" id="browse"><button data-act="browse" data-v="net" class="${W.browse === 'net' ? 'on' : ''}">By net</button><button data-act="browse" data-v="sg" class="${W.browse === 'sg' ? 'on' : ''}">By space group</button></div>
-    <div class="netlist">${list}</div>`);
+    <div class="netlist">${list}</div>${rcsrBox()}`);
 }
 
 function step4() {
@@ -412,6 +471,28 @@ $('#wizard').addEventListener('click', e => {
     case 'dim': if (W.dim !== +v) { W.dim = +v; W.net = null; W.slots = {}; } W.step = 3; break;
     case 'browse': W.browse = v; break;
     case 'net': selectNet(v); break;
+    case 'rcsrdel': {
+      const saved = store.get('rcsrNets', {}); delete saved[v]; store.set('rcsrNets', saved);
+      delete NETS[v]; netCache.delete(v);
+      if (W.net === v) { W.net = null; W.slots = {}; W.step = 3; }
+      break;
+    }
+    case 'rcsrfile': rcsrIn.value = ''; rcsrIn.click(); return;
+    case 'rcsradd': {
+      const recs = parseRcsr($('#rcsrPaste').value || '');
+      if (!recs.length) { rcsrMsg = '⚠ Nothing to add: paste the whole page of one net from rcsr.net (it needs the space group, the cell and the vertex table).'; break; }
+      addRcsrNet(recs[0]);
+      break;
+    }
+    case 'rcsrpick': {
+      const name = ($('#rcsrName')?.value || '').trim();
+      const rec = rcsrFile?.recs.get(name);
+      if (!rec) { rcsrMsg = name ? `⚠ ${name} isn't in ${rcsrFile?.name}.` : '⚠ Type a net name first.'; break; }
+      status(`Building ${name}…`);
+      addRcsrNet(rec);
+      status('Ready');
+      break;
+    }
     case 'mode': W.mode = v; W.open = null; state.built = false; break;
     case 'openslot': W.open = W.open === key ? null : key; if (W.open) previewSlot(key); break;
     case 'src': slot(key).source = v; W.open = key; previewSlot(key); break;
@@ -1027,6 +1108,7 @@ $('#viewMode').addEventListener('click', e => {
 (async function boot() {
   viewer = new Viewer($('#viewer'));
   registerCifNet();
+  registerRcsrNets();
   if (W.net && !NETS[W.net]) Object.assign(W, freshWiz());
   renderWizard();
   renderParts();

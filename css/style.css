@@ -121,6 +121,13 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .netrow small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
 .netrow.dim .nk, .netrow.dim .nt { opacity: .6; }
 .netrow.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.rcsrbox { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.rcsrbox textarea { width: 100%; box-sizing: border-box; font-size: 12px; font-family: ui-monospace, Menlo, monospace; resize: vertical; }
+.rcsrbox .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.rcsrbox input { flex: 1; min-width: 120px; }
+.rcsrbox .hint.warn { color: var(--warn, #b5612f); }
+.netrow .rmnet { margin-left: 6px; padding: 0 4px; border-radius: 4px; cursor: pointer; opacity: .6; }
+.netrow .rmnet:hover { opacity: 1; background: var(--line); }
 .sghead { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 8px 0 2px; }
 .lbl { font-size: 13px; color: var(--muted); margin-top: 6px; }
 .note { background: var(--warn-bg); color: var(--warn-ink); padding: 6px 8px; border-radius: 6px; }

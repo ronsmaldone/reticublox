@@ -286,9 +286,13 @@ export function analyseNet(key) {
   const range = net.dim === 2 ? [[-1, 0, 1], [-1, 0, 1], [0]] : [[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]];
   const allowed = (ta, tb) => !net.pairs || net.pairs.some(([p, q]) => (p === ta && q === tb) || (p === tb && q === ta));
 
-  // candidate pairs
+  // candidate pairs (nets from RCSR bring their own edge list)
   const cands = [];
-  for (let i = 0; i < nV; i++) for (let j = 0; j < nV; j++) {
+  if (net.edgeList) for (const e of net.edgeList) {
+    const d = v3.len(v3.sub(v3.add(cart[e.j], frac2cart(cell, e.off)), cart[e.i]));
+    cands.push({ i: e.i, j: e.j, off: e.off, d }, { i: e.j, j: e.i, off: e.off.map(x => -x), d });
+  }
+  else for (let i = 0; i < nV; i++) for (let j = 0; j < nV; j++) {
     if (!allowed(net.verts[i].t, net.verts[j].t)) continue;
     if (net.onlyBetweenSites && net.verts[i].f[2] === net.verts[j].f[2]) continue;
     for (const a of range[0]) for (const b of range[1]) for (const c of range[2]) {
@@ -298,8 +302,9 @@ export function analyseNet(key) {
       cands.push({ i, j, off: [a, b, c], d });
     }
   }
-  const dmin = Math.min(...cands.map(c => c.d));
-  const edgesDir = cands.filter(c => c.d < dmin * 1.03);
+  // explicit edges are all kept and scaled so the mean edge is 1; otherwise the shortest contacts are the edges
+  const dmin = net.edgeList ? cands.reduce((s, c) => s + c.d, 0) / (cands.length || 1) : Math.min(...cands.map(c => c.d));
+  const edgesDir = net.edgeList ? cands : cands.filter(c => c.d < dmin * 1.03);
 
   // neighbour vectors per vertex (normalised so edge length = 1)
   const nbrs = Array.from({ length: nV }, () => []);

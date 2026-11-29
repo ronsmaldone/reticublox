@@ -138,6 +138,21 @@ Every block is a molecular model that **keeps the conformation from the file**: 
 - **Not supported yet:** boronate-ester, boroxine and triazine COFs; phosphonate, sulfonate and catecholate MOFs; and nets that aren't in the library.
 - Use the **CIF**, not a MOL2 or PDB export of a supercell. Those files lose the bonds that cross the cell edges, so the framework falls apart.
 
+## Any net from the RCSR
+
+Step 3 lists the built-in nets. Below that, **Any net from the RCSR** adds any net from the [Reticular Chemistry Structure Resource](http://rcsr.net), in either of two ways:
+
+- **Paste a page:** open the net's page on rcsr.net (3-periodic nets or 2-periodic layers), select all, copy, and paste it into the box. The page's space group, cell, vertex coordinates and edge centres are all the app needs.
+- **Load RCSR's data file once:** save [3dall.txt](http://rcsr.net/data/3dall.txt) (about 3,750 3D nets) or [2dall.txt](http://rcsr.net/data/2dall.txt) (about 250 layers) from rcsr.net and load it with **⤓ Load RCSR data file…**. Then type any net's name.
+
+The app expands the coordinates by the space group's symmetry, joins the vertices into edges and checks the result against RCSR's own coordination sequences. Each kind of vertex becomes a node card in step 4, as with the built-in nets. Added nets stay in the list (✕ removes one). The data file itself isn't kept, because it's large.
+
+- **Coverage:** 96% of RCSR's 3D nets and 90% of its layers build and match RCSR exactly. About 60 nets have more than 400 vertices per cell, too many to model. The rest have printed coordinates that don't reproduce RCSR's own coordination sequences; for those the app says so instead of guessing.
+- **Edge lengths:** most RCSR embeddings have equal edges. Where they don't, the net's row says how much they differ; the generic linkers are all one length, so those assemblies won't close exactly.
+- **Layers** given with b (or a) as the stacking axis are turned so the layer lies flat.
+- **Data source:** nothing from RCSR is bundled with Reticublox. You supply the page or file. rcsr.net serves plain HTTP only and doesn't allow other sites to read it, so the app can't fetch nets itself.
+- **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.
+
 ## Magnets and polarity
 - Each arm ends in a flared tip with a blind pocket for a disc magnet. The default is 6 × 3 mm with 0.15 mm clearance; you can change this under **Print settings**.
 - **Node** magnets go in **N-out** and **linker** magnets go in **S-out**. Nodes then attract linkers and repel each other.
@@ -180,6 +195,8 @@ By default the preview shows the **exact parts**: each copy is the real printed 
 - 3D blocks (tetrahedral, octahedral and others) print with one arm pointing straight up. Use tree supports.
 
 ## Code map
+- `js/rcsr.js`: reads RCSR net pages and data files, expands them by symmetry, finds the edges and checks them against RCSR's coordination sequences
+- `js/spacegroups.js`: symmetry operations for the space-group settings RCSR uses
 - `js/nets.js`: net library, edge detection, coordination checks, patch generation and bipartite colouring
 - `js/geometry.js`: solids using Manifold CSG (block rods, flares and bulges; molecular-model atoms, bonds and fittings; magnet pockets; print orientation) and the STL writer
 - `js/chem.js`: RDKit.js parsing, ring and connection-group detection, molecule-to-block and molecule-to-model conversion, presets and SBUs
