@@ -1,0 +1,229 @@
+WEBVTT
+
+00:00:02.200 --> 00:00:03.533
+Welcome to Reticublox.
+
+00:00:03.533 --> 00:00:12.746
+In this tutorial you'll learn to design 3D-printable, magnetic models of metal–organic frameworks and covalent organic frameworks, called MOFs and COFs.
+
+00:00:12.746 --> 00:00:16.626
+You'll find the website and the Mac app at the end of the video.
+
+00:00:18.126 --> 00:00:19.605
+The window has three parts.
+
+00:00:19.605 --> 00:00:24.043
+On the left is the builder, where you choose a framework and its building blocks.
+
+00:00:24.043 --> 00:00:25.631
+In the middle is the 3D view.
+
+00:00:25.631 --> 00:00:30.398
+On the right is the list of parts to print, with a shopping list of prints and magnets.
+
+00:00:31.898 --> 00:00:34.469
+The quickest way to start is a demo.
+
+00:00:34.469 --> 00:00:40.896
+The Demo model menu has seven classic frameworks, such as MOF-5, ZIF-8, HKUST-1 and COF-5.
+
+00:00:40.896 --> 00:00:46.109
+Each demo builds one cage or one pore, a good size for a classroom model.
+
+00:00:47.609 --> 00:00:48.464
+Here is MOF-5.
+
+00:00:48.464 --> 00:00:55.186
+Zinc oxide clusters, the nodes, sit at the corners of a cube, joined by terephthalate linkers along the edges.
+
+00:00:55.186 --> 00:00:58.363
+The bar above the view counts the nodes and linkers.
+
+00:00:58.363 --> 00:01:07.040
+The list on the right tells you exactly how many of each part to print, and how many magnets you need: 20 prints and 72 magnets for this cage.
+
+00:01:08.540 --> 00:01:10.670
+Drag in the 3D view to turn the model.
+
+00:01:10.670 --> 00:01:14.872
+Scroll to zoom in and out, and drag with the right mouse button to move it.
+
+00:01:16.372 --> 00:01:21.062
+Click Block, or click a part in the list, to see one printable piece on its own.
+
+00:01:21.062 --> 00:01:24.404
+Each arm ends in a pocket that holds a small disc magnet.
+
+00:01:25.904 --> 00:01:30.220
+Back in the assembled model, Exact parts shows the real printed pieces.
+
+00:01:30.220 --> 00:01:35.022
+Simple shows a quick ball-and-stick sketch, which is faster on older computers.
+
+00:01:36.522 --> 00:01:41.136
+Every demo also comes as a molecular model, cut from the real crystal structure.
+
+00:01:41.136 --> 00:01:47.537
+Now each zinc cluster and each linker is printed as atoms and bonds, with a magnet where each linking bond was.
+
+00:01:49.037 --> 00:01:52.183
+Open Style to change the colors and the surface finish.
+
+00:01:52.183 --> 00:01:58.875
+For molecular models you can color the atoms by element, and print them in several colors on a multicolor 3D printer.
+
+00:02:00.375 --> 00:02:04.104
+Now let's build a framework from scratch, in four steps.
+
+00:02:04.104 --> 00:02:12.959
+Step one: is it a MOF, made of metal clusters and organic linkers, or a COF, made only of organic molecules joined by covalent bonds?
+
+00:02:12.959 --> 00:02:14.091
+We'll choose MOF.
+
+00:02:15.591 --> 00:02:20.280
+Step two: is the framework a flat 2D layer, or a 3D network?
+
+00:02:20.280 --> 00:02:21.061
+Choose 3D.
+
+00:02:22.561 --> 00:02:27.621
+Step three is the topology: the net that describes how the nodes are connected.
+
+00:02:27.621 --> 00:02:31.207
+Each net has a three-letter name from the RCSR database.
+
+00:02:31.207 --> 00:02:34.409
+pcu, the primitive cubic net, is the net of MOF-5.
+
+00:02:34.409 --> 00:02:37.227
+You can also browse the nets by space group.
+
+00:02:38.727 --> 00:02:40.850
+Need a net that isn't in the list?
+
+00:02:40.850 --> 00:02:44.035
+Below it, paste the link to any net's page on rcsr.
+
+00:02:44.035 --> 00:02:47.720
+net, or type its name, and the app builds that net for you.
+
+00:02:49.220 --> 00:02:51.617
+Step four chooses the building blocks.
+
+00:02:51.617 --> 00:02:56.097
+First, do the nodes connect through a linker, or directly node to node?
+
+00:02:56.097 --> 00:03:00.261
+Then there's a card for each kind of node, and one for the linker.
+
+00:03:00.261 --> 00:03:06.065
+Each can be Generic, a simple hub with arms; a real Molecule; or, for MOFs, a Metal cluster.
+
+00:03:07.565 --> 00:03:12.071
+For the node, choose Metal cluster and pick the zinc oxide cluster of MOF-5.
+
+00:03:12.071 --> 00:03:16.576
+The 3D view shows the block, and the green check means its arms fit the net.
+
+00:03:18.076 --> 00:03:22.174
+For the linker, choose Molecule and pick terephthalic acid, B D C.
+
+00:03:22.174 --> 00:03:26.272
+The drawing shows the molecule, with its connection points marked.
+
+00:03:26.272 --> 00:03:32.357
+They were found automatically from the carboxylic acid groups; click an atom to add or remove one.
+
+00:03:32.357 --> 00:03:36.890
+You can also type a SMILES string, draw a structure, or import a 3D file.
+
+00:03:38.390 --> 00:03:43.725
+Under Print as, Reticular block gives a compact hub and arms, with a bulge for each ring.
+
+00:03:43.725 --> 00:03:46.722
+Molecular model prints the actual atoms and bonds.
+
+00:03:48.222 --> 00:03:49.839
+Press Build model and parts.
+
+00:03:49.839 --> 00:03:55.673
+The assembled framework appears in the 3D view, and the parts appear on the right, ready to download.
+
+00:03:57.173 --> 00:03:59.252
+Use Size to show more unit cells.
+
+00:03:59.252 --> 00:04:05.676
+Edit blocks lets you add or remove single pieces, for example to show a defect, or to cut open a pore.
+
+00:04:07.176 --> 00:04:09.672
+In edit mode, click a block to remove it.
+
+00:04:09.672 --> 00:04:15.151
+Faint blue spheres mark open sites: click one to add a node, and its linkers come with it.
+
+00:04:15.151 --> 00:04:17.099
+Undo and Reset are always there.
+
+00:04:18.599 --> 00:04:20.978
+2D COFs and MOFs are stacks of layers.
+
+00:04:20.978 --> 00:04:22.605
+Here is one pore of COF-5.
+
+00:04:22.605 --> 00:04:29.616
+Turn on Layer stacking magnets, and every block gets a magnet post above and below, so the printed sheets stack.
+
+00:04:29.616 --> 00:04:34.561
+Choose eclipsed, slipped or serrated stacking, and set how far the layers slip.
+
+00:04:36.061 --> 00:04:39.600
+Switch between a perspective and an orthographic camera.
+
+00:04:39.600 --> 00:04:44.782
+Orthographic keeps parallel lines parallel, which is good for showing true angles.
+
+00:04:44.782 --> 00:04:52.239
+Save image exports the view as a PNG, TIFF, GIF or PDF with a transparent background, ready for slides and worksheets.
+
+00:04:53.739 --> 00:04:56.110
+Have a crystal structure of your own?
+
+00:04:56.110 --> 00:04:57.776
+Start from a CIF reads a .
+
+00:04:57.776 --> 00:05:04.247
+cif file, finds the building blocks, works out the net, and turns every block into a molecular model.
+
+00:05:04.247 --> 00:05:06.553
+This is the COF-5 crystal structure.
+
+00:05:08.053 --> 00:05:13.361
+Before printing, measure your magnets and enter their size under Print and magnet settings.
+
+00:05:13.361 --> 00:05:16.103
+The default is a 6 by 3 millimetre disc magnet.
+
+00:05:17.603 --> 00:05:22.299
+Download all saves a ZIP file with every STL file and an assembly guide.
+
+00:05:22.299 --> 00:05:27.061
+Molecular models also offer a 3MF file, for printing in color by element.
+
+00:05:28.561 --> 00:05:29.544
+Polarity matters.
+
+00:05:29.544 --> 00:05:34.921
+Push the node magnets in with north facing out, and the linker magnets with south facing out.
+
+00:05:34.921 --> 00:05:40.992
+Then nodes stick to linkers but push away from each other, so the model only goes together the right way.
+
+00:05:42.492 --> 00:05:43.128
+That's it.
+
+00:05:43.128 --> 00:05:48.403
+Load a demo, print a cage, and explore the chemistry of frameworks with your hands.
+
+00:05:48.403 --> 00:05:53.361
+The written tutorial, with classroom activities, is on the Reticublox website.

@@ -1,0 +1,8 @@
+profile/
+shots/
+audio/
+out/
+video
+manifest.json
+captions.vtt
+__pycache__/

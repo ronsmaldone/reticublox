@@ -3,6 +3,9 @@
 Design 3D-printable **node** and **linker** blocks that snap together with magnets into physical models of
 covalent organic frameworks (COFs) and metal–organic frameworks (MOFs).
 
+## Tutorial
+**[Reticublox tutorial](https://ronsmaldone.github.io/reticublox/tutorial/)**: a step-by-step guide with screenshots, a 6-minute narrated video (with captions), and classroom activities with teacher notes. It's in [`tutorial/`](tutorial/), and the app's **Tutorial** button opens it.
+
 ## Use it online
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.
 
