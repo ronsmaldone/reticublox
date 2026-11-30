@@ -280,7 +280,10 @@ Step 3 lists the built-in nets. Below that, **Any net from the RCSR** adds any n
 The app expands the coordinates by the space group's symmetry, joins the vertices into edges and checks the result against RCSR's own coordination sequences. Each kind of vertex becomes a node card in step 4, as with the built-in nets. Added nets stay in the list (✕ removes one). The data file itself isn't kept, because it's large.
 
 - **Coverage:** 96% of RCSR's 3D nets and 90% of its layers build and match RCSR exactly. About 60 nets have more than 400 vertices per cell, too many to model. The rest have printed coordinates that don't reproduce RCSR's own coordination sequences; for those the app says so instead of guessing.
-- **Edge lengths:** most RCSR embeddings have equal edges. Where they don't, the net's row says how much they differ; the generic linkers are all one length, so those assemblies won't close exactly.
+- **Edge lengths:** most RCSR embeddings have equal edges. Where they don't, the net's row says how much they differ, and every magnet face still meets flush:
+  - **With linkers:** the model gets one linker print per edge length (named with its length, e.g. `· 89.5 mm`). The shortest edge uses the linker as you designed it; longer edges get longer linkers. This also covers nets whose node types have different arm lengths.
+  - **Node to node:** each node arm is lengthened to suit its own edge (the part is named `· arms fitted to the net`), and the assembly turns every node so each long arm lands on a long edge.
+  - The print list counts each linker length separately, and the note under it gives the range of edge lengths.
 - **Layers** given with b (or a) as the stacking axis are turned so the layer lies flat.
 - **Data source:** nothing from RCSR is bundled with Reticublox. The Mac app downloads RCSR's data file from rcsr.net on your computer; on the website you load it yourself.
 - **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.

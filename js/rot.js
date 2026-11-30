@@ -43,7 +43,9 @@ const T = M => [0, 1, 2].map(i => [0, 1, 2].map(j => M[j][i]));
  * `up` (optional) fixes the roll when every A is collinear: R maps [0,0,1] towards `up`.
  * Returns { R, perm, err (max angle, rad) }.
  */
-export function alignDirs(A, B, { improper = true, up = null } = {}) {
+export function alignDirs(A, B, { improper = true, up = null, lenA = null, lenB = null, lenTol = 0.5 } = {}) {
+  // lenA / lenB: arm lengths that must match too (a node whose arms differ in length)
+  const lensOk = perm => !lenA || !lenB || perm.every((j, i) => Math.abs(lenA[i] - lenB[j]) <= lenTol);
   const n = A.length;
   const i1 = A.findIndex(a => Math.abs(v3.dot(a, A[0])) < 0.97);
   if (i1 < 0 || B.every(b => Math.abs(v3.dot(b, B[0])) >= 0.97)) {
@@ -68,7 +70,7 @@ export function alignDirs(A, B, { improper = true, up = null } = {}) {
       const R = mulM(frame(B[j0], B[j1], flip), T(FA));
       const RA = A.map(a => apply(R, a));
       const perm = assign(RA, B);
-      if (!perm) continue;
+      if (!perm || !lensOk(perm)) continue;
       const err = Math.max(...RA.map((a, i) => ang(a, B[perm[i]])));
       if (!best || err < best.err - 1e-9) best = { R, perm, err };
     }

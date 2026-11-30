@@ -250,8 +250,11 @@ export class Viewer {
         place(cone, m, F, d, P.flareLength, P.flareR);
       }
     };
-    const pose = (model, dirs) => {
-      const al = alignDirs(model.arms.map(a => a.dir), dirs, { up: [0, 0, 1] });
+    // lens: the arm lengths a site needs, when a node's arms differ in length (they must land on the right edges)
+    const pose = (model, dirs, lens = null) => {
+      const A = model.arms.map(a => a.dir), lenA = lens && model.lens;
+      let al = lenA ? alignDirs(A, dirs, { up: [0, 0, 1], lenA, lenB: lens }) : null;
+      if (!al || al.err >= 0.2) al = alignDirs(A, dirs, { up: [0, 0, 1] });
       return al && al.err < 0.2 ? al.R : null;
     };
     // exact printed parts: one geometry per part, a posed copy per site
@@ -290,13 +293,13 @@ export class Viewer {
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
-      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })) }, v.dirs); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
+      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })), lens: nl.lens }, v.dirs, v.armLens); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
       if (nl.stacked) { post(m, pos, L, true); post(m, pos, L, false); }
-      const R = nl.model && (turn || pose(nl.model, v.dirs));
+      const R = nl.model && (turn || pose({ ...nl.model, lens: nl.lens }, v.dirs, v.armLens));
       if (R) { drawModel(m, nl.model, pos, R); continue; }
       if (nl.sphere) { ball(m, pos, nl.sphere); continue; } // sphere node: one ball (facets too small to matter here)
       ball(m, pos, Math.max(nl.hub, P.rodRadius));
-      for (const d of v.dirs) armMesh(m, pos, d, nl.arm, nl.bulges);
+      v.dirs.forEach((d, k) => armMesh(m, pos, d, v.armLens?.[k] ?? nl.arm, nl.bulges));
     }
     if (look.linker) {
       const m = mat(look.linker.color);
@@ -306,17 +309,17 @@ export class Viewer {
         const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
-        const lk = look.stack ? look.stack.link(d, L) : look.linker, lturn = look.stack?.linkRot?.(d);
+        const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.stack?.linkRot?.(d);
         if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
-        const half = look.linker.len / 2;
+        const half = lk.len / 2;
         if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); continue; } }
         const R = lk.model && (lturn || pose(lk.model, [d, v3.mul(d, -1)]));
         if (R) { drawModel(m, lk.model, mid, R); continue; }
-        if (look.linker.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, look.linker.rod); continue; } // straight rod
-        if (look.linker.hub) ball(m, mid, look.linker.hub);
+        if (lk.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, lk.rod); continue; } // straight rod
+        if (lk.hub) ball(m, mid, lk.hub);
         else ball(m, mid, P.rodRadius);
-        armMesh(m, mid, d, half, look.linker.bulges);
-        armMesh(m, mid, v3.mul(d, -1), half, look.linker.bulges);
+        armMesh(m, mid, d, half, lk.bulges);
+        armMesh(m, mid, v3.mul(d, -1), half, lk.bulges);
       }
     }
     }

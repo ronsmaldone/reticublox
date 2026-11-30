@@ -16,6 +16,7 @@ import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
 import { encodeImage, trimImage } from './imageExport.js';
 import { parseRcsr, rcsrNet } from './rcsr.js';
 import { Viewer, FINISHES } from './viewer.js';
+import { alignDirs } from './rot.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -340,7 +341,7 @@ function addRcsrNet(rec) {
   NETS[k] = n; netCache.delete(k);
   const saved = store.get('rcsrNets', {}); saved[k] = n; store.set('rcsrNets', saved);
   rcsrMsg = `Added ${rec.name}: ${report.vertsPerCell} vertices and ${report.edgesPerCell} edges per cell${report.csMatch ? ', coordination sequences match RCSR' : ''}.` +
-    (report.edgeSpread > 0.05 ? ` Its edges differ in length by up to ${Math.round(report.edgeSpread * 100)}%, so generic linkers won't all fit exactly.` : '');
+    (report.edgeSpread > 0.05 ? ` Its edges differ in length by up to ${Math.round(report.edgeSpread * 100)}%, so the model gets a linker print for each edge length (or node arms fitted edge by edge), keeping every magnet face flush.` : '');
   if (W.dim !== n.dim) { W.dim = n.dim; }
   selectNet(k);
 }
@@ -581,13 +582,14 @@ function stackVectors(an) {
   return { parities, shift: s };
 }
 /** Make the stacked print variants for an assembly's parts; returns { plan, extraParts, slotOf }. */
-function planStacking(an, nodes, linker) {
+function planStacking(an, nodes, linker, fit = null) {
   const S = state.stack, notes = [];
   const { parities, shift } = stackVectors(an);
   const part = id => state.parts.find(p => p.id === id);
   const onNodes = S.where !== 'linkers' || !linker, onLinks = !!linker && S.where !== 'nodes';
   // layer spacing: at least enough for the magnets to clear every block
-  const stacked = [...(onNodes ? Object.values(nodes) : []), ...(onLinks ? [linker] : [])].map(part).filter(Boolean);
+  const linkIds = fit && linker ? [...new Set(fit.classes.map(c => c.id ?? linker))] : linker ? [linker] : [];
+  const stacked = [...(onNodes ? Object.values(nodes) : []), ...(onLinks ? linkIds : [])].map(part).filter(Boolean);
   let half = 0;
   for (const p of stacked) { const b = meshFor(p.spec, null, true).bbox; half = Math.max(half, -b.min[2], b.max[2]); } // uncached: posts come later
   const minSpacing = 2 * (half + 1.5);
@@ -631,16 +633,18 @@ function planStacking(an, nodes, linker) {
     if (!sites.length) { notes.push(`${part(id).spec.name}: not flat in the layer, so it gets no stacking posts.`); continue; }
     Object.assign(nodeVar, variantsFor(id, 'v:' + label, sites));
   }
-  if (onLinks) {
-    const D = part(linker).spec.arms.map(x => x.dir), sites = [], seen = new Set();
-    an.nbrs.forEach(list => list.forEach(n => {
+  if (onLinks) for (const lid of linkIds) {
+    // the directions this linker print sits along (keyed by print and direction)
+    const D = part(lid).spec.arms.map(x => x.dir), sites = [], seen = new Set();
+    an.nbrs.forEach((list, i) => list.forEach(n => {
+      if (fit && (fitClass(fit, an.net.verts[i].t, an.net.verts[n.j].t, v3.len(n.vec))?.id ?? linker) !== lid) return;
       const d = v3.norm(n.vec), k = dirKey(d);
       if (seen.has(k)) return; seen.add(k);
       const th = planarTurn(D, [d, v3.mul(d, -1)]);
-      if (th != null) { linkTurn[k] = th; sites.push({ key: k, th }); }
+      if (th != null) { linkTurn[k] = th; sites.push({ key: `${lid}@${k}`, th }); }
     }));
-    if (sites.length) Object.assign(linkVar, variantsFor(linker, 'edge', sites));
-    else notes.push('The linker is not flat in the layer, so it gets no stacking posts.');
+    if (sites.length) Object.assign(linkVar, variantsFor(lid, 'edge', sites));
+    else notes.push(`${part(lid).spec.name}: not flat in the layer, so it gets no stacking posts.`);
   }
   return {
     plan: { register: S.register, layers: Math.max(1, Math.min(8, +S.layers || 3)), spacing, shift, parities, nodeVar, nodeTurn, linkVar, linkTurn, notes, variants: new Set([...Object.values(nodeVar), ...Object.values(linkVar)]).size },
@@ -1220,6 +1224,42 @@ function buildModel() {
   state.built = true;
   save(); renderWizard();
 }
+/**
+ * Edge classes of a net (each distinct pair of vertex types and edge length; nets from RCSR often have
+ * edges of several lengths) and the scale E (mm per net unit) that makes every magnet face flush:
+ * E·L = arm(a) + arm(b) + linker, with no linker (or, without linkers, no arm) shorter than designed.
+ * Each class gets `len`: the linker it needs, or without linkers the length its two arms add between them.
+ */
+function netFit(an, armOf, linkLen) {
+  const classes = [];
+  for (const e of an.edges) {
+    const ta = an.net.verts[e.i].t, tb = an.net.verts[e.j].t, L = edgeLenOf(an, e.i, e.j, e.off);
+    if (!fitClass({ classes }, ta, tb, L)) classes.push({ ta, tb, L });
+  }
+  const arm = {};
+  for (const t of Object.keys(an.types)) arm[t] = armOf(t);
+  const E = Math.max(...classes.map(c => (arm[c.ta] + arm[c.tb] + linkLen) / c.L));
+  for (const c of classes) c.len = E * c.L - arm[c.ta] - arm[c.tb];
+  return { E, arm, classes };
+}
+const edgeLenOf = (an, i, j, off) => v3.len(v3.sub(v3.add(an.cart[j], [0, 1, 2].map(k => off[0] * an.cell[0][k] + off[1] * an.cell[1][k] + off[2] * an.cell[2][k])), an.cart[i]));
+/** The class of an edge between vertex types ta, tb of length L (net units). */
+const fitClass = (fit, ta, tb, L) => fit.classes.find(c => ((c.ta === ta && c.tb === tb) || (c.ta === tb && c.tb === ta)) && Math.abs(c.L - L) < 5e-4);
+/** Without linkers: lengthen each arm of a node by half of what its edge needs beyond the designed arms. */
+function stretchNodeArms(an, fit, label, spec) {
+  const i0 = an.net.verts.findIndex(v => v.t === label);
+  if (i0 < 0) return;
+  const nb = an.nbrs[i0], dirs = an.types[label].dirs;
+  const extra = nb.map(n => (fitClass(fit, label, an.net.verts[n.j].t, v3.len(n.vec))?.len || 0) / 2);
+  if (extra.every(x => x < 0.05)) return;
+  // which arm of the block is which edge: its arms follow the net's canonical directions (dirs, in nbrs order)
+  const A = spec.arms.map(a => v3.norm(armTip(a)));
+  const same = A.length === dirs.length && A.every((d, k) => v3.dot(d, dirs[k]) > 0.999);
+  const al = same ? { perm: A.map((_, k) => k), err: 0 } : alignDirs(A, dirs, { up: [0, 0, 1] });
+  if (!al || al.err > 0.2) return;
+  spec.arms.forEach((a, k) => { a.length += extra[al.perm[k]]; });
+  spec.name += ' · arms fitted to the net';
+}
 /** Turn block specs (keyed 'v:<label>' / 'edge') into parts and set up the assembled model. */
 function assemble(netKey, mode, specs, crystalScale = null) {
   // which slot the selected part was (its id changes when the parts are rebuilt)
@@ -1230,10 +1270,16 @@ function assemble(netKey, mode, specs, crystalScale = null) {
   const patch = buildPatch(an, 2);
   const nodes = {};
   let linker = null;
+  // flush magnet faces on every edge: one linker length per edge class (or, without linkers, node arms
+  // lengthened edge by edge). A crystal net is placed as in the crystal and needs none of this.
+  const specOf = Object.fromEntries(specs);
+  const fit = an.crystal || crystalScale ? null
+    : netFit(an, l => (specOf['v:' + l] ? meanArm(specOf['v:' + l]) : 0), specOf.edge ? reach(specOf.edge.arms[0]) + reach(specOf.edge.arms[1]) : 0);
   for (const [k, s] of specs) {
     const spec = structuredClone(s);
     if (k === 'edge') { spec.polarity = 'S'; linker = addPart(spec).id; continue; }
     const label = k.slice(2);
+    if (fit && mode !== 'linker') stretchNodeArms(an, fit, label, spec);
     if (mode === 'linker') spec.polarity = 'N';
     else {
       const cols = new Set(patch.verts.filter(v => v.type === label).map(v => v.color));
@@ -1241,19 +1287,34 @@ function assemble(netKey, mode, specs, crystalScale = null) {
     }
     nodes[label] = addPart(spec).id;
   }
-  // layer stacking (2D): posts with magnets, one print variant per way a block sits in the net
+  // linker lengths: the designed linker on the edges that need the least, a longer print on the others
   const partSlot = {};
+  if (fit && linker) {
+    const base = state.parts.find(p => p.id === linker).spec, L0 = reach(base.arms[0]) + reach(base.arms[1]);
+    const lens = [...new Set(fit.classes.map(c => c.len.toFixed(1)))];
+    if (lens.length > 1) base.name += ` · ${fmt(L0, 1)} mm`;
+    for (const c of fit.classes) {
+      if (Math.abs(c.len - L0) < 0.05) { c.id = linker; continue; }
+      const same = fit.classes.find(o => o.id && o.id !== linker && Math.abs(o.len - c.len) < 0.05);
+      if (same) { c.id = same.id; continue; }
+      const spec = structuredClone(base), extra = (c.len - L0) / 2;
+      for (const a of spec.arms) a.length += extra;
+      spec.name = spec.name.replace(/ · [\d.]+ mm$/, '') + ` · ${fmt(c.len, 1)} mm`;
+      c.id = addPart(spec).id; partSlot[c.id] = 'edge';
+    }
+  }
+  // layer stacking (2D): posts with magnets, one print variant per way a block sits in the net
   for (const [l, id] of Object.entries(nodes)) partSlot[id] = 'v:' + l;
   if (linker) partSlot[linker] = 'edge';
   let stack = null;
   if (an.dim === 2 && state.stack.on) {
-    stack = planStacking(an, nodes, linker);
+    stack = planStacking(an, nodes, linker, fit);
     for (const id of stack.extraParts) partSlot[id] = stack.slotOf[id];
   }
   const prev = state.asm;
   if (selSlot) state.selected = selSlot === 'edge' ? linker : nodes[selSlot] ?? null;
   if (!state.parts.some(p => p.id === state.selected)) state.selected = null;
-  state.asm = { net: netKey, nodes, linker, partSlot, ...(stack ? { stack: stack.plan } : {}), reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  state.asm = { net: netKey, nodes, linker, partSlot, ...(fit ? { fit } : {}), ...(stack ? { stack: stack.plan } : {}), reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
   if (prev && prev.net === netKey && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
   if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
   else undoStack = [];
@@ -1420,6 +1481,12 @@ $('#clearParts').addEventListener('click', () => {
 // =====================================================================
 let lastBomHint = '';
 /** Counts for the assembled model as it is now (cells, edits, stacked layers and print variants). */
+/** The linker print for edge n of a patch: its edge class's length (see netFit), else the one linker. */
+function edgeLinker(a, an, patch, n) {
+  if (!a.fit) return a.linker;
+  const [pa, pb, ia, ib] = patch.edges[n];
+  return fitClass(a.fit, patch.verts[ia].type, patch.verts[ib].type, v3.len(v3.sub(pb, pa)))?.id ?? a.linker;
+}
 function printList() {
   const a = state.asm;
   if (!a) return null;
@@ -1438,7 +1505,7 @@ function printList() {
   for (let k = 0; k < layers; k++) {
     const par = k % nP;
     for (const v of patch.verts) add((st && st.nodeVar[`${v.i}|${par}`]) || a.nodes?.[v.type], !a.linker && v.color === 1 ? 'S' : 'N');
-    if (a.linker) for (const [pa, pb] of patch.edges) add((st && st.linkVar[`${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || a.linker, 'S');
+    if (a.linker) patch.edges.forEach(([pa, pb], n) => { const id = edgeLinker(a, an, patch, n); add((st && st.linkVar[`${id}@${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || id, 'S'); });
   }
   const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol));
   const reps = a.reps || 2;
@@ -1501,7 +1568,8 @@ function showAssembly() {
   for (const t of Object.values(an.types)) {
     const p = part(a.nodes?.[t.label]);
     if (!p) continue;
-    nodeLook[t.label] = { arm: meanArm(p.spec), hub: p.spec.hubRadius, sphere: p.spec.shape === 'sphere' ? sphereRadius(p.spec, state.P) : 0, bulges: p.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('v:' + t.label)), colorB: hexNum(colorOf('v:' + t.label + ':S')), partId: p.id, model: modelLook(p.spec) };
+    const lens = p.spec.arms.map(reach);
+    nodeLook[t.label] = { arm: meanArm(p.spec), lens: Math.max(...lens) - Math.min(...lens) > 0.5 ? lens : null, hub: p.spec.hubRadius, sphere: p.spec.shape === 'sphere' ? sphereRadius(p.spec, state.P) : 0, bulges: p.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('v:' + t.label)), colorB: hexNum(colorOf('v:' + t.label + ':S')), partId: p.id, model: modelLook(p.spec) };
     i++;
   }
   const lp = part(a.linker);
@@ -1523,27 +1591,36 @@ function showAssembly() {
   const linkLen = lp ? reach(lp.spec.arms[0]) + reach(lp.spec.arms[1]) : 0;
   // a crystal net is in Å, scaled as a whole; a library net has unit edges, scaled by the arm lengths
   const t0 = an.net.verts[0].t, t1 = an.net.verts[an.nbrs[0][0].j].t;
-  const E = an.crystal ? (a.k || 10) : (nodeLook[t0]?.arm ?? 0) + (nodeLook[t1]?.arm ?? 0) + linkLen;
+  // (a model built with edge classes keeps every magnet face flush: see netFit)
+  const E = an.crystal ? (a.k || 10) : a.fit ? a.fit.E : (nodeLook[t0]?.arm ?? 0) + (nodeLook[t1]?.arm ?? 0) + linkLen;
+  // without linkers: each node arm as long as its own edge needs
+  if (a.fit && !lp) for (const v of patch.verts) v.armLens = an.nbrs[v.i].map(n => (a.fit.arm[v.type] ?? 0) + (fitClass(a.fit, v.type, an.net.verts[n.j].t, v3.len(n.vec))?.len || 0) / 2);
   viewer.onPick = state.editing ? editPick : null;
-  const linkerLook = lp ? { len: linkLen, rod: lp.spec.shape === 'straight' && !lp.spec.flanged ? straightRadius(state.P) : 0, hub: lp.spec.hubRadius, bulges: lp.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), model: modelLook(lp.spec), ...exactLook(lp) } : null;
-  const linkVariant = id => { const p = part(id); return p ? (variantLook[id] ??= { ...linkerLook, partId: id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) }) : linkerLook; };
+  const linkLookOf = p => ({ len: reach(p.spec.arms[0]) + reach(p.spec.arms[1]), rod: p.spec.shape === 'straight' && !p.spec.flanged ? straightRadius(state.P) : 0, hub: p.spec.hubRadius, bulges: p.spec.arms[0].bulges.map(b => b.t), color: hexNum(colorOf('edge')), partId: p.id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) });
+  const linkerLook = lp ? linkLookOf(lp) : null;
+  const linkVariant = id => { const p = part(id); return p ? (variantLook[id] ??= linkLookOf(p)) : linkerLook; };
   const stackLook = st ? {
     layers: Array.from({ length: Math.max(1, st.layers) }, (_, k) => ({ k, parity: k % st.parities.length, off: [st.shift[0] * (st.register === 'zigzag' ? k % 2 : k), st.shift[1] * (st.register === 'zigzag' ? k % 2 : k), k * st.spacing] })),
     h: st.spacing / 2, parities: st.parities,
     node: (v, L) => { const id = st.nodeVar[`${v.i}|${L.parity}`]; return id ? nodeVariant(v.type, id) : nodeLook[v.type]; },
     nodeRot: v => (st.nodeTurn[v.i] != null && st.nodeVar[`${v.i}|0`] ? rotZ(st.nodeTurn[v.i]) : null),
-    link: (d, L) => { const id = st.linkVar[`${dirKey(d)}|${L.parity}`]; return id ? linkVariant(id) : linkerLook; },
-    linkRot: d => (st.linkTurn[dirKey(d)] != null && st.linkVar[`${dirKey(d)}|0`] ? rotZ(st.linkTurn[dirKey(d)]) : null),
+    linkRot: d => (st.linkTurn[dirKey(d)] != null ? rotZ(st.linkTurn[dirKey(d)]) : null),
   } : null;
   viewer.showAssembly(patch, { stack: stackLook,
     edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
     linker: linkerLook,
+    // each linker: the print its edge class needs, as its stacking variant in a stacked layer
+    linkOf: lp ? (n, d, L) => { const id = edgeLinker(a, an, patch, n); return linkVariant((st && st.linkVar[`${id}@${dirKey(d)}|${L.parity}`]) || id); } : null,
     finish: state.style.finish, keepView,
   });
   setWarnings([]);
   // notes for the print list (the list itself is computed from the model: see printList)
-  lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : `Edge (centre–centre) ${fmt(E, 0)} mm.`} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
+  const spans = a.fit && !an.crystal ? a.fit.classes.map(c => c.L * E) : null;
+  const edgeNote = spans && Math.max(...spans) - Math.min(...spans) > 0.5
+    ? `Edges (centre–centre) ${fmt(Math.min(...spans), 0)}–${fmt(Math.max(...spans), 0)} mm: ${lp ? 'a linker length for each' : 'node arms fitted to each'}, so every pair of magnets meets flush.`
+    : `Edge (centre–centre) ${fmt(E, 0)} mm.`;
+  lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : edgeNote} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
   $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
   renderEditBar(patch);
 }
