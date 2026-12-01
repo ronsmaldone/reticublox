@@ -42,7 +42,8 @@ window.T = (() => {
     });
   };
   const goto = async n => { const h = q(`[data-act="goto"][data-step="${n}"]`); if (h && !h.closest('.step').classList.contains('open')) { h.click(); await sleep(300); } };
+  const ui = async m => { const b = q(`#uiMode button[data-u="${m}"]`); if (b && !b.classList.contains('on')) { b.click(); await sleep(900); } };
   const top = () => { q('#wizard').scrollTop = 0; document.scrollingElement.scrollTop = 0; };
-  return { q, sleep, ready, click, setSel, demo, hl, unhl, goto, byText, el, top, reveal };
+  return { q, sleep, ready, click, setSel, demo, hl, unhl, goto, byText, el, top, reveal, ui };
 })();
 'helpers ok';

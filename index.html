@@ -11,7 +11,8 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span class="logo">⬡</span> Reticublox <small>magnetic node &amp; linker blocks for COF / MOF models</small></div>
+    <div class="hleft"><div class="brand"><span class="logo">⬡</span> Reticublox <small>magnetic node &amp; linker blocks for COF / MOF models</small></div>
+    <div class="seg uimode" id="uiMode" role="tablist" aria-label="Interface"><button data-u="simple" role="tab" title="The step-by-step builder, the 3D view and the parts to print">Simple</button><button data-u="advanced" role="tab" title="Everything: crystal structures (CIF), RCSR nets, editing, styles, camera, images and print settings">Advanced</button></div></div>
     <div class="hright"><a class="helplink" href="https://ronsmaldone.github.io/reticublox/tutorial/" target="_blank" rel="noopener" title="Step-by-step tutorial and video, with classroom activities">Tutorial</a><div id="status" class="status">Loading geometry engine…</div></div>
   </header>
 
@@ -26,13 +27,13 @@
           <button data-v="block" class="on">Block</button>
           <button data-v="assembly">Assembled model</button>
         </div>
-        <div class="seg small" id="asmLook" title="Exact: the real printed parts. Simple: a quick ball-and-rod sketch.">
+        <div class="seg small adv" id="asmLook" title="Exact: the real printed parts. Simple: a quick ball-and-rod sketch.">
           <button data-l="exact" class="on">Exact parts</button>
           <button data-l="simple">Simple</button>
         </div>
-        <button id="editBtn" class="ghost small" title="Add and remove blocks in the assembled model">✎ Edit blocks</button>
-        <button id="styleBtn" class="ghost small" title="Colors, finish and block shapes">🎨 Style</button>
-        <div class="seg small" id="projSeg" title="Camera: perspective (depth) or orthographic (parallel lines stay parallel, true angles)">
+        <button id="editBtn" class="ghost small adv" title="Add and remove blocks in the assembled model">✎ Edit blocks</button>
+        <button id="styleBtn" class="ghost small adv" title="Colors, finish and block shapes">🎨 Style</button>
+        <div class="seg small adv" id="projSeg" title="Camera: perspective (depth) or orthographic (parallel lines stay parallel, true angles)">
           <button data-p="persp" class="on">Perspective</button>
           <button data-p="ortho">Orthographic</button>
         </div>
@@ -40,7 +41,7 @@
           <select id="asmReps"><option value="1">1 cell</option><option value="2">2 cells</option><option value="3">3 cells</option><option value="4">4 cells</option></select>
         </label>
         <span id="viewInfo" class="viewinfo"></span>
-        <div class="saveimg" title="Save the 3D view as a picture with a transparent background, cropped to the model">
+        <div class="saveimg adv" title="Save the 3D view as a picture with a transparent background, cropped to the model">
           <select id="imgFmt" aria-label="Image format"><option value="png">PNG</option><option value="tif">TIFF</option><option value="gif">GIF</option><option value="pdf">PDF</option></select>
           <select id="imgScale" aria-label="Image resolution"><option value="1" title="Screen size">1×</option><option value="2" title="High resolution">2×</option><option value="4" title="Print resolution">4×</option></select>
           <button id="saveImg">Save image</button>
@@ -60,7 +61,7 @@
       </div>
       <div id="bom" class="info"></div>
 
-      <details id="printDetails">
+      <details id="printDetails" class="adv">
         <summary>Print &amp; magnet settings</summary>
         <div id="printForm" class="grid2"></div>
         <button class="primary" id="applyPrint">Apply to all parts</button>

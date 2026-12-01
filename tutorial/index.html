@@ -54,6 +54,7 @@
   ol.steps { padding-left: 24px; }
   ol.steps > li { margin: 6px 0; }
   .ui { font-weight: 600; background: var(--code); border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; white-space: nowrap; font-size: .94em; }
+  .advtag { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--hl); border: 1.5px solid var(--hl); border-radius: 999px; padding: 0 8px; margin-left: 6px; line-height: 1.6; }
   .pole { display: inline-block; color: #fff; font-weight: 700; font-size: 13px; border-radius: 10px; padding: 0 8px; }
   .pole.n { background: var(--n); } .pole.s { background: var(--s); }
   table { border-collapse: collapse; width: 100%; margin: 12px 0 20px; font-size: 15px; background: var(--paper); border-radius: 10px; overflow: hidden; }
@@ -97,7 +98,7 @@
     <track kind="captions" src="captions.vtt" srclang="en" label="English" default>
     Your browser can't play this video. <a href="reticublox-tutorial.mp4">Download it (MP4)</a>.
   </video>
-  <p class="videonote">Video tutorial, 6 minutes, with captions. <a href="reticublox-tutorial.mp4" download>Download the video (MP4, 43 MB)</a> to show it offline in class.</p>
+  <p class="videonote">Video tutorial, 6 minutes, with captions. <a href="reticublox-tutorial.mp4" download>Download the video (MP4, 45 MB)</a> to show it offline in class.</p>
   <p class="print-only">The video version of this tutorial is at ronsmaldone.github.io/reticublox/tutorial/</p>
 </section>
 
@@ -154,19 +155,28 @@
   <li><b>3D view (middle):</b> shows either one block or the whole assembled model. The buttons above it change what you see.</li>
   <li><b>Parts to print (right):</b> every part you need, with buttons to download the 3D-print files, and a list of how many prints and magnets the model needs.</li>
 </ol>
+<h3>Simple and Advanced</h3>
+<p>Two tabs at the top choose how much of Reticublox you see:</p>
+<ul>
+  <li><span class="ui">Simple</span> shows the demo models, the step-by-step builder, the 3D view and the parts to print. It's all you need to design and print a model, and it's where Reticublox opens the first time.</li>
+  <li><span class="ui">Advanced</span> adds everything else: building from a crystal structure (CIF), any net from the RCSR, saving and opening designs, editing blocks, styles and colors, the camera, saving images and the print and magnet settings.</li>
+</ul>
+<p>Your model stays the same when you switch tabs. In this tutorial, features that need the Advanced tab are marked <span class="advtag">Advanced tab</span>.</p>
+<figure><img src="img/02b-tabs.jpg" alt="The Simple and Advanced tabs at the top of the window, with the Simple tab selected" loading="lazy" width="1600" height="900">
+  <figcaption><b>Figure 2.</b> The Simple tab.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="demo"><span class="partlabel">Part 3</span>Explore a demo model</h2>
 <p>A demo is the quickest way to see what Reticublox does.</p>
 <ol class="steps">
-  <li>At the top of the builder, open the <span class="ui">Demo model</span> menu (Figure 2).</li>
+  <li>At the top of the builder, open the <span class="ui">Demo model</span> menu (Figure 3).</li>
   <li>Under <b>MOF-5 (IRMOF-1) — one cubic cage</b>, choose <span class="ui">Generic net blocks</span>.</li>
   <li>Wait a moment while the parts are built. The assembled cage appears in the 3D view.</li>
 </ol>
 <figure><img src="img/03-demo-menu.jpg" alt="The Demo model menu at the top of the builder" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 2.</b> The <span class="ui">Demo model</span> menu. Every demo has two versions: generic net blocks and a molecular model.</figcaption></figure>
+  <figcaption><b>Figure 3.</b> The <span class="ui">Demo model</span> menu. Every demo has two versions: generic net blocks and a molecular model.</figcaption></figure>
 <figure><img src="img/04-mof5.jpg" alt="The MOF-5 demo: eight nodes at the corners of a cube joined by twelve linkers, with the print list on the right" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 3.</b> MOF-5: 8 Zn₄O nodes at the corners of a cube and 12 BDC linkers along its edges. The bar above the view counts the blocks, and the list on the right says what to print.</figcaption></figure>
+  <figcaption><b>Figure 4.</b> MOF-5: 8 Zn₄O nodes at the corners of a cube and 12 BDC linkers along its edges. The bar above the view counts the blocks, and the list on the right says what to print.</figcaption></figure>
 <p>Look at the list on the right, under <b>To build the model on screen</b>. For one MOF-5 cage you need 8 node prints, 12 linker prints and 72 magnets. The list updates whenever the model changes.</p>
 <h3>The seven demos</h3>
 <div class="tablewrap"><table>
@@ -192,17 +202,17 @@
 <h3>One block, or the whole model</h3>
 <p>Click <span class="ui">Block</span>, or click any part in the <b>Parts to print</b> list, to see a single printable piece. Each arm ends in a flared tip with a pocket for a disc magnet. The bar above the view gives the part's size, its number of magnets and roughly how much plastic it uses. Click <span class="ui">Assembled model</span> to go back to the whole framework.</p>
 <figure><img src="img/06-block.jpg" alt="One Zn4O node block shown on its own, with six arms ending in magnet pockets" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 4.</b> One node block. Click a part in the list to see it.</figcaption></figure>
-<p>In the assembled model, <span class="ui">Exact parts</span> shows the real printed pieces. <span class="ui">Simple</span> shows a quick ball-and-stick sketch, which is faster on slower computers.</p>
+  <figcaption><b>Figure 5.</b> One node block. Click a part in the list to see it.</figcaption></figure>
+<p><span class="advtag">Advanced tab</span> In the assembled model, <span class="ui">Exact parts</span> shows the real printed pieces. <span class="ui">Simple</span> shows a quick ball-and-stick sketch, which is faster on slower computers.</p>
 <figure><img src="img/07-simple.jpg" alt="The MOF-5 cage drawn as a simple ball-and-stick sketch" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 5.</b> The <span class="ui">Simple</span> view of the same cage.</figcaption></figure>
+  <figcaption><b>Figure 6.</b> The <span class="ui">Simple</span> view of the same cage.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="molecular"><span class="partlabel">Part 5</span>Molecular models and color</h2>
 <p>Every demo also comes as a <b>molecular model</b>. Open <span class="ui">Demo model</span> again and choose <span class="ui">Molecular model from the crystal structure</span> under MOF-5. Reticublox reads the real crystal structure of MOF-5 and cuts it into its molecules and clusters. Each block now shows the actual atoms and bonds, with a magnet fitting where each linking bond was.</p>
 <figure><img src="img/08-molecular.jpg" alt="The MOF-5 cage as a molecular model, with zinc, oxygen and carbon atoms" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 6.</b> MOF-5 as a molecular model, built from its crystal structure.</figcaption></figure>
-<p>Click <span class="ui">🎨 Style</span> to change how the model looks:</p>
+  <figcaption><b>Figure 7.</b> MOF-5 as a molecular model, built from its crystal structure.</figcaption></figure>
+<p><span class="advtag">Advanced tab</span> Click <span class="ui">🎨 Style</span> to change how the model looks:</p>
 <ul>
   <li><b>Colors:</b> pick a color set, or click a color square to choose your own color for each kind of block.</li>
   <li><b>Color atoms by element:</b> shows molecular models in the usual chemistry colors (carbon dark gray, oxygen red, nitrogen blue). You can change any element's color.</li>
@@ -210,7 +220,7 @@
   <li><b>Block shapes:</b> for example, a sphere instead of a hub with arms, or a straight rod instead of ring bulges.</li>
 </ul>
 <figure><img src="img/09-style.jpg" alt="The Style panel open over the 3D view, with colors, atom colors and finish" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 7.</b> The Style panel. The element colors are also used for multicolor 3D printing.</figcaption></figure>
+  <figcaption><b>Figure 8.</b> The Style panel. The element colors are also used for multicolor 3D printing.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="scratch"><span class="partlabel">Part 6</span>Build a framework from scratch</h2>
@@ -218,19 +228,19 @@
 <h3>Step 1 · Framework type</h3>
 <p>Choose <b>MOF</b> (metal clusters and organic linkers) or <b>COF</b> (organic molecules only). Choose <b>MOF</b>.</p>
 <figure><img src="img/10-step1.jpg" alt="Step 1 of the builder: two cards, MOF and COF" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 8.</b> Step 1: MOF or COF.</figcaption></figure>
+  <figcaption><b>Figure 9.</b> Step 1: MOF or COF.</figcaption></figure>
 <h3>Step 2 · Dimensionality</h3>
 <p>Choose <b>2D</b> for frameworks made of flat layers, or <b>3D</b> for frameworks that extend in all directions. MOF-5 is 3D.</p>
 <h3>Step 3 · Topology</h3>
 <p>Pick the net. Each net has a short name from the <a href="http://rcsr.net">Reticular Chemistry Structure Resource (RCSR)</a>, such as <b>pcu</b>, <b>dia</b> or <b>hcb</b>. The list shows real frameworks that use each net. Choose <b>pcu</b> (primitive cubic), the net of MOF-5. You can also browse the list <span class="ui">By space group</span>.</p>
 <figure><img src="img/12-step3.jpg" alt="Step 3: a list of nets with pcu highlighted" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 9.</b> Step 3: choose a net. Each row gives the net's symmetry, how many connections its nodes have, and example frameworks.</figcaption></figure>
+  <figcaption><b>Figure 10.</b> Step 3: choose a net. Each row gives the net's symmetry, how many connections its nodes have, and example frameworks.</figcaption></figure>
 <div class="box tip">
-  <span class="label">Any net from the RCSR</span>
+  <span class="label">Any net from the RCSR <span class="advtag">Advanced tab</span></span>
   <p>Below the list, <b>Any net from the RCSR</b> adds any of the thousands of nets in the RCSR database. Paste the link to a net's page (for example <code>http://rcsr.net/nets/pto</code>) or type its name, and press <span class="ui">Add net</span>. The Mac app downloads RCSR's data the first time. In a web browser, save RCSR's data file once and load it with <span class="ui">⤓ Load RCSR data file…</span>; the box explains how.</p>
 </div>
 <figure><img src="img/13-rcsr.jpg" alt="The Any net from the RCSR box below the list of nets" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 10.</b> Add any net by its link or name.</figcaption></figure>
+  <figcaption><b>Figure 11.</b> Add any net by its link or name.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="blocks"><span class="partlabel">Part 7</span>Choose the building blocks</h2>
@@ -247,7 +257,7 @@
   <li><b>Metal cluster (SBU):</b> MOFs only. A metal cluster such as a paddlewheel or Zn₄O.</li>
 </ul>
 <figure><img src="img/14-step4.jpg" alt="Step 4: the connection choice, a Node card and a Linker card" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 11.</b> Step 4. Click a card's title to open its settings.</figcaption></figure>
+  <figcaption><b>Figure 12.</b> Step 4. Click a card's title to open its settings.</figcaption></figure>
 <h4>The node: a metal cluster</h4>
 <ol class="steps">
   <li>On the <b>Node</b> card, click <span class="ui">Metal cluster (SBU)</span>.</li>
@@ -255,7 +265,7 @@
   <li>The 3D view shows the block. A green <span style="color:var(--ok);font-weight:600">✓ fits the net</span> means its arms point along the net's edges.</li>
 </ol>
 <figure><img src="img/15-sbu.jpg" alt="The Node card set to the Zn4O metal cluster, with the block shown in the 3D view" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 12.</b> The Zn₄O cluster as a node.</figcaption></figure>
+  <figcaption><b>Figure 13.</b> The Zn₄O cluster as a node.</figcaption></figure>
 <h4>The linker: a molecule</h4>
 <ol class="steps">
   <li>On the <b>Linker</b> card, click <span class="ui">Molecule</span>.</li>
@@ -263,32 +273,32 @@
   <li>The drawing shows the molecule. Red dots mark the <b>connection points</b>, which Reticublox finds from the reactive groups (here the two carboxylic acids). Click an atom to add or remove a connection point.</li>
 </ol>
 <figure><img src="img/16-linker.jpg" alt="The Linker card with terephthalic acid drawn and its two connection points marked" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 13.</b> BDC as the linker. You can also type a SMILES string, use <span class="ui">✎ Draw a structure…</span>, or <span class="ui">⤓ Import 3D structure…</span> from a file.</figcaption></figure>
+  <figcaption><b>Figure 14.</b> BDC as the linker. You can also type a SMILES string, use <span class="ui">✎ Draw a structure…</span>, or <span class="ui">⤓ Import 3D structure…</span> from a file.</figcaption></figure>
 <p>Under <b>Print as</b>, choose how the molecule is printed:</p>
 <ul>
   <li><span class="ui">Reticular block</span>: a compact hub and arms, with a bulge for each ring.</li>
   <li><span class="ui">Molecular model</span>: the actual atoms and bonds. These are larger; a scale of 9–12 mm per Å works best.</li>
 </ul>
 <figure><img src="img/17-printas.jpg" alt="The Print as choice: Reticular block or Molecular model" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 14.</b> Choose a reticular block or a molecular model.</figcaption></figure>
+  <figcaption><b>Figure 15.</b> Choose a reticular block or a molecular model.</figcaption></figure>
 <h4>Build it</h4>
 <p>Press <span class="ui">Build model &amp; parts</span>. The assembled framework appears in the 3D view, and the parts appear on the right. If you change anything later, press the button again to rebuild.</p>
 <figure><img src="img/18-build.jpg" alt="The finished MOF-5 model with its two parts listed on the right" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 15.</b> Your own MOF-5, ready to print.</figcaption></figure>
+  <figcaption><b>Figure 16.</b> Your own MOF-5, ready to print.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="edit"><span class="partlabel">Part 8</span>Size and editing</h2>
 <p>The <span class="ui">Size</span> menu above the 3D view shows more or fewer unit cells. Demos also offer their single cage or pore. The print list always counts what's on screen.</p>
 <figure><img src="img/19-size.jpg" alt="MOF-5 shown as 3 by 3 by 3 unit cells" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 16.</b> 3 × 3 × 3 cells of MOF-5: 81 prints and 270 magnets.</figcaption></figure>
-<p>Click <span class="ui">✎ Edit blocks</span> to add or remove single pieces, for example to show a missing-linker defect or to open a pore:</p>
+  <figcaption><b>Figure 17.</b> 3 × 3 × 3 cells of MOF-5: 81 prints and 270 magnets.</figcaption></figure>
+<p><span class="advtag">Advanced tab</span> Click <span class="ui">✎ Edit blocks</span> to add or remove single pieces, for example to show a missing-linker defect or to open a pore:</p>
 <ul>
   <li><b>Remove:</b> click a node or a linker. A node takes its linkers with it.</li>
   <li><b>Add:</b> faint blue spheres mark open sites next to the model. Click one to add a node there; its linkers to the nodes already present come with it.</li>
   <li>Faint rods are removed linkers: click one to put it back. <span class="ui">Undo</span> and <span class="ui">Reset</span> are in the bar at the bottom. Click <span class="ui">Done</span> when you finish.</li>
 </ul>
 <figure><img src="img/20-edit.jpg" alt="Edit mode: faint blue spheres around the model mark sites where nodes can be added" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 17.</b> Edit mode.</figcaption></figure>
+  <figcaption><b>Figure 18.</b> Edit mode.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="layers"><span class="partlabel">Part 9</span>2D frameworks and layer stacking</h2>
@@ -300,37 +310,37 @@
   <li>Set <b>Layers in the model</b> to show and count several layers.</li>
 </ol>
 <figure><img src="img/21-stacking.jpg" alt="Three stacked hexagonal layers of COF-5, with the layer stacking settings highlighted" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 18.</b> Three eclipsed layers of COF-5.</figcaption></figure>
+  <figcaption><b>Figure 19.</b> Three eclipsed layers of COF-5.</figcaption></figure>
 <p>For slipped or serrated stacking, some blocks need their posts in different places. Reticublox makes these versions automatically (named "· stack a", "· stack b"…) and the print list says how many of each to print.</p>
 
 <!-- ================================================================== -->
-<h2 id="cif"><span class="partlabel">Part 10</span>Start from a crystal structure (CIF)</h2>
+<h2 id="cif"><span class="partlabel">Part 10</span>Start from a crystal structure (CIF) <span class="advtag">Advanced tab</span></h2>
 <p>A <b>CIF</b> (crystallographic information file) describes a crystal's unit cell and the position of every atom. Many are free to download from the <a href="https://www.crystallography.net">Crystallography Open Database</a>.</p>
 <ol class="steps">
-  <li>Click <span class="ui">Start from a CIF</span> at the top of the builder.</li>
+  <li>In the <span class="ui">Advanced</span> tab, click <span class="ui">Start from a CIF</span> at the top of the builder.</li>
   <li>Click <span class="ui">⤓ Choose a CIF…</span> and pick a COF or MOF structure.</li>
   <li>Reticublox cuts the framework at the bonds that link its building blocks (for example, the C–C bond of each carboxylate in a MOF, or the imine and boronate ester bonds in a COF). It works out the net and lists each kind of block under <b>What was found</b>. Click a block to see it.</li>
   <li>Set the <b>Model scale</b> (mm per Å) and press <span class="ui">Build model &amp; parts</span>.</li>
 </ol>
 <figure><img src="img/23-cif.jpg" alt="The CIF builder showing the COF-5 crystal structure cut into a node and a linker" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 19.</b> COF-5 built from its crystal structure. Every block keeps the exact shape from the crystal.</figcaption></figure>
+  <figcaption><b>Figure 20.</b> COF-5 built from its crystal structure. Every block keeps the exact shape from the crystal.</figcaption></figure>
 
 <!-- ================================================================== -->
-<h2 id="images"><span class="partlabel">Part 11</span>Images for reports and slides</h2>
+<h2 id="images"><span class="partlabel">Part 11</span>Images for reports and slides <span class="advtag">Advanced tab</span></h2>
 <ul>
   <li><span class="ui">Perspective</span> and <span class="ui">Orthographic</span> switch the camera. Orthographic keeps parallel lines parallel, which is better for showing true angles and symmetry.</li>
   <li><span class="ui">Save image</span> saves the 3D view as a <b>PNG</b>, <b>TIFF</b>, <b>GIF</b> or <b>PDF</b> with a transparent background, cropped to the model. Choose <b>2×</b> or <b>4×</b> for sharper pictures in print.</li>
   <li>The colors and finish from <span class="ui">🎨 Style</span> are used in saved images.</li>
 </ul>
 <figure><img src="img/22-camera.jpg" alt="The camera buttons and the Save image controls above the 3D view" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 20.</b> Camera and image controls.</figcaption></figure>
+  <figcaption><b>Figure 21.</b> Camera and image controls.</figcaption></figure>
 
 <!-- ================================================================== -->
 <h2 id="print"><span class="partlabel">Part 12</span>Print and assemble</h2>
-<h3>Before you print: magnets</h3>
-<p>Measure your magnets with calipers. Open <b>Print &amp; magnet settings</b> at the bottom of the right panel, enter the magnet size and press <span class="ui">Apply to all parts</span>. The default is a 6 × 3 mm disc magnet (N52 grade works well), with 0.15 mm clearance for a press fit.</p>
+<h3>Before you print: magnets <span class="advtag">Advanced tab</span></h3>
+<p>Measure your magnets with calipers. In the <span class="ui">Advanced</span> tab, open <b>Print &amp; magnet settings</b> at the bottom of the right panel, enter the magnet size and press <span class="ui">Apply to all parts</span>. The default is a 6 × 3 mm disc magnet (N52 grade works well), with 0.15 mm clearance for a press fit.</p>
 <figure><img src="img/24-settings.jpg" alt="The Print and magnet settings panel" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 21.</b> Print and magnet settings.</figcaption></figure>
+  <figcaption><b>Figure 22.</b> Print and magnet settings.</figcaption></figure>
 <h3>Download the files</h3>
 <ul>
   <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.txt</code>. Each file name includes its magnet polarity.</li>
@@ -338,7 +348,7 @@
   <li><span class="ui">3MF</span> appears next to molecular models. It is a multicolor print, one part per element color, for PrusaSlicer, Bambu Studio or OrcaSlicer.</li>
 </ul>
 <figure><img src="img/25-download.jpg" alt="The Download all button and the STL and 3MF buttons in the parts list" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 22.</b> Downloading parts.</figcaption></figure>
+  <figcaption><b>Figure 23.</b> Downloading parts.</figcaption></figure>
 <h3>Printing tips</h3>
 <ul>
   <li>PLA works well. Print the number of each part given in the print list.</li>
@@ -354,7 +364,7 @@
   <li>Stacking posts: the top magnet is N out and the bottom magnet is S out.</li>
 </ul>
 <figure><img src="img/26-polarity.jpg" alt="The N out and S out labels on the parts in the parts list" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 23.</b> The pole that faces out is shown on every part.</figcaption></figure>
+  <figcaption><b>Figure 24.</b> The pole that faces out is shown on every part.</figcaption></figure>
 <div class="box tip">
   <span class="label">A quick way to get the poles right</span>
   <ol>
@@ -376,7 +386,8 @@
     <li>One demo cage per group of 3–4 students works well. The print list gives the exact number of parts and magnets; the Block view gives the plastic needed for each part.</li>
     <li>Generic net blocks print much faster than molecular models. Use the molecular models for a display set, or lower the <b>Model scale</b> to make them smaller.</li>
     <li>Buy about 10% more magnets than the list says.</li>
-    <li>Save a class design with <span class="ui">Save…</span> next to <span class="ui">Demo model</span> and share the file; students load it with <span class="ui">Open…</span>.</li>
+    <li>Save a class design with <span class="ui">Save…</span> next to <span class="ui">Demo model</span> (Advanced tab) and share the file; students load it with <span class="ui">Open…</span>.</li>
+    <li>Younger students can stay in the <span class="ui">Simple</span> tab throughout; Activities 3, 4 and 6 use a few Advanced features.</li>
   </ul>
 </div>
 
@@ -439,7 +450,7 @@
 <h4>Steps</h4>
 <ol>
   <li>Load the COF-5 demo and turn on <span class="ui">Layer stacking magnets</span>, with 3 layers.</li>
-  <li>Compare <b>Eclipsed (AA)</b>, <b>Slipped (AA′)</b> and <b>Serrated</b> stacking, using the <span class="ui">Orthographic</span> camera looking down the stack.</li>
+  <li>Compare <b>Eclipsed (AA)</b>, <b>Slipped (AA′)</b> and <b>Serrated</b> stacking, using the <span class="ui">Orthographic</span> camera (Advanced tab) looking down the stack.</li>
 </ol>
 <h4>Questions</h4>
 <ol>
@@ -459,7 +470,7 @@
 <p>Students connect a real crystal structure to its building blocks and identify the bonds that form when a framework is made.</p>
 <h4>Steps</h4>
 <ol>
-  <li>Load the molecular-model demos of MOF-5, HKUST-1 and COF-5 in turn. Click <span class="ui">Start from a CIF</span> to see <b>What was found</b>.</li>
+  <li>Load the molecular-model demos of MOF-5, HKUST-1 and COF-5 in turn. In the <span class="ui">Advanced</span> tab, click <span class="ui">Start from a CIF</span> to see <b>What was found</b>.</li>
   <li>For each one, click the blocks and note where the magnet fittings are.</li>
 </ol>
 <h4>Questions</h4>
@@ -502,7 +513,7 @@
 <p>Students model missing-linker and missing-cluster defects, which are important in real MOFs such as UiO-66.</p>
 <h4>Steps</h4>
 <ol>
-  <li>Load the UiO-66 demo (generic net blocks), set Size to 2 cells and click <span class="ui">✎ Edit blocks</span>.</li>
+  <li>Load the UiO-66 demo (generic net blocks), set Size to 2 cells, switch to the <span class="ui">Advanced</span> tab and click <span class="ui">✎ Edit blocks</span>.</li>
   <li>Remove one linker. Then undo, and remove one Zr₆ cluster instead.</li>
 </ol>
 <h4>Questions</h4>
@@ -519,6 +530,8 @@
 <!-- ================================================================== -->
 <h2 id="help"><span class="partlabel">Part 14</span>Troubleshooting</h2>
 <dl class="gloss">
+  <dt>I can't find a button shown in this tutorial</dt>
+  <dd>It's probably in the <span class="ui">Advanced</span> tab at the top of the window.</dd>
   <dt>The 3D view is empty, or says "Loading geometry engine…"</dt>
   <dd>Wait a few seconds. If it doesn't load, use an up-to-date browser (Chrome, Edge, Firefox or Safari) or the Mac app.</dd>
   <dt>A card says "⚠ angles off" or "doesn't fit the net"</dt>
@@ -530,7 +543,7 @@
   <dt>The Mac app says it is from an unidentified developer, or "is damaged"</dt>
   <dd>Right-click the app and choose <b>Open</b>. If it says the app is damaged, run <code>xattr -cr /Applications/Reticublox.app</code> once in Terminal.</dd>
   <dt>My work disappeared</dt>
-  <dd>Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the Mac app. Use <span class="ui">Save…</span> to keep a design as a file.</dd>
+  <dd>Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the Mac app. Use <span class="ui">Save…</span> (Advanced tab) to keep a design as a file.</dd>
 </dl>
 
 <!-- ================================================================== -->

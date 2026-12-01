@@ -49,6 +49,7 @@ const state = {
   asm: store.get('asm', null),
   wiz: { ...freshWiz(), ...store.get('wiz', {}) },
   built: false,
+  ui: store.get('ui', 'simple'), // interface tab: 'simple' (step-by-step builder, view, parts) | 'advanced' (everything)
   builder: store.get('builder', 'scratch'), // 'scratch' (steps 1–4) | 'cif' (from a crystal structure)
   cif: store.get('cif', null),               // { name, fw, scale, sel }
   cifError: '',
@@ -64,7 +65,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -353,7 +354,7 @@ function rcsrBox() {
   if (!have && !rcsrWarming[d0]) { rcsrWarming[d0] = true; setTimeout(() => rcsrRecords(d0, { download: false }).then(r => { if (r) renderWizard(); }), 50); }
   const names = have ? [...have.recs.keys()] : [];
   const ex = W.dim === 2 ? 'layers/kgm' : 'nets/pto';
-  return `<div class="rcsrbox">
+  return `<div class="rcsrbox adv">
     <div class="sghead">Any net from the RCSR</div>
     <p class="hint">Paste the link to a net's page on <a href="http://rcsr.net/${W.dim === 2 ? 'layers' : 'nets'}" target="_blank" rel="noopener">rcsr.net</a> (e.g. <code>http://rcsr.net/${ex}</code>), or type its name. The app builds the net from RCSR's coordinates and checks it against RCSR's coordination sequences.</p>
     <textarea id="rcsrPaste" rows="2" placeholder="http://rcsr.net/${ex}   or   ${ex.split('/')[1]}"></textarea>
@@ -962,10 +963,11 @@ fwIn.addEventListener('change', async () => {
 
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
-  return `<div class="seg builder">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
+  return `<div class="seg builder adv">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
     <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<optgroup label="${esc(d.name)}"><option value="${esc(d.file)}">Generic net blocks</option>${d.cif ? `<option value="${esc(d.cif)}">Molecular model from the crystal structure</option>` : ''}</optgroup>`).join('')}</select></label>
-      <button class="ghost small" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
-      <button class="ghost small" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>`;
+      <button class="ghost small adv" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
+      <button class="ghost small adv" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>
+    ${state.builder === 'cif' ? `<div class="simplecif simple-only">This model was built from a crystal structure (CIF). Its settings are below.<br><button class="ghost small" data-act="builder" data-v="scratch">← Back to the step-by-step builder</button></div>` : ''}`;
 }
 
 // =====================================================================
@@ -1148,13 +1150,13 @@ const cifKey = t => (t.role === 'linker' ? 'edge' : 'v:' + t.label);
 
 function renderCif() {
   const C = state.cif;
-  const section = (n, title, body) => `<section class="step open"><header><span class="num">${n}</span><span class="stitle">${title}</span></header><div class="sbody">${body}</div></section>`;
+  const section = (n, title, body, cls = '') => `<section class="step open ${cls}"><header><span class="num">${n}</span><span class="stitle">${title}</span></header><div class="sbody">${body}</div></section>`;
   const pick = `<div class="row"><button class="${C ? 'ghost' : 'primary'}" data-act="cifopen">⤓ ${C ? 'Choose another CIF…' : 'Choose a CIF…'}</button>${C ? `<span class="cifname">${esc(C.name)}.cif</span>` : ''}</div>`;
   let html = `<div class="wtitle">Model a framework from its crystal structure</div>` + section(1, 'Crystal structure', `
     <p class="hint">A COF or MOF unit cell (.cif) from Materials Studio, Mercury, VESTA, CrystalMaker or similar. The framework is cut into its building blocks at the bonds that link them, and the magnet connections go exactly where those bonds were:</p>
     <ul class="hint"><li><b>COFs:</b> imine, hydrazone, azine and β-ketoenamine bonds.</li><li><b>MOFs:</b> each carboxylate's C–C bond (the carboxylate stays with the metal cluster, the SBU) and metal–N bonds of pyridyl and azolate linkers.</li></ul>
     <p class="hint">The net is worked out from how the blocks connect. Every block prints as a molecular model in the exact conformation from the file.</p>
-    ${pick}${state.cifError ? `<p class="fit bad">${esc(state.cifError)}</p>` : ''}`);
+    ${pick}${state.cifError ? `<p class="fit bad">${esc(state.cifError)}</p>` : ''}`, C ? 'adv' : '');
   if (!C) return html;
   const fw = C.fw;
   const blocks = fw.types.map((t, i) => [t, cifBlock(i), i]);
@@ -1887,9 +1889,25 @@ $('#viewMode').addEventListener('click', e => {
   renderParts(); refreshView();
 });
 
+// ---------------- Simple / Advanced interface ----------------
+// Simple keeps the step-by-step builder, demos, the 3D view and the parts to print; everything marked
+// .adv (crystal structures, RCSR nets, packages, editing, style, camera, images, print settings) is hidden.
+function applyUi() {
+  const simple = state.ui !== 'advanced';
+  document.body.classList.toggle('simple', simple);
+  $$('#uiMode button').forEach(b => { const on = b.dataset.u === (simple ? 'simple' : 'advanced'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  if (simple) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; $('#stylePanel').hidden = true; }
+}
+$('#uiMode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.u === state.ui) return;
+  state.ui = b.dataset.u; save(); applyUi();
+  renderWizard(); if (viewer) { keepView = true; try { refreshView(); } finally { keepView = false; } }
+});
+
 // ---------------- boot ----------------
 (async function boot() {
   viewer = new Viewer($('#viewer'));
+  applyUi();
   viewer.setProjection(store.get('projection', 'persp'));
   $$('#projSeg button').forEach(b => b.classList.toggle('on', b.dataset.p === viewer.projection));
   registerCifNet();

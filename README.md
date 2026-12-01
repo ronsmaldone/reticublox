@@ -6,6 +6,9 @@ covalent organic frameworks (COFs) and metal–organic frameworks (MOFs).
 ## Tutorial
 **[Reticublox tutorial](https://ronsmaldone.github.io/reticublox/tutorial/)**: a step-by-step guide with screenshots, a 6-minute narrated video (with captions), and classroom activities with teacher notes. It's in [`tutorial/`](tutorial/), and the app's **Tutorial** button opens it.
 
+## Simple and Advanced
+Two tabs at the top of the window set how much you see. **Simple** (the default) has the demo models, the four-step builder, the 3D view (block or assembled model, and size) and the parts to print with their downloads and print list. **Advanced** is the full interface: building from a CIF, any RCSR net, opening and saving build packages, editing blocks, styles and colors, perspective and orthographic cameras, saving images, and print and magnet settings. Switching tabs never changes the model.
+
 ## Use it online
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.
 

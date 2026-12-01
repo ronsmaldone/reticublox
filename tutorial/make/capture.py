@@ -17,7 +17,7 @@ def fresh():
 fresh()
 for s in SCENES:
     if s.get('reset'): fresh()
-    try: c.js(s['js'] + '; return 1')
+    try: c.js(f"await T.ui('{s.get('ui', 'simple')}'); " + s['js'] + '; return 1')
     except Exception as e: print('FAIL', s['id'], e); continue
     time.sleep(0.4)
     if only and s['id'] not in only and not any(s['id'].startswith(o) for o in only): continue
