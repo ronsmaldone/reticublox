@@ -98,10 +98,10 @@ Printed sizes (longest dimension), **generic net blocks:** Zn₄O 38 mm, Zr₆ 5
 | UiO-66 | Zr₆O₄(OH)₄(CO₂)₁₂: 74 mm, 103 g | C₆H₄: 35 mm, 7 g |
 | COF-5 | HHTP with its three boronate ester rings: 105 mm, 33 g | C₆H₄: 38 mm, 7 g |
 | COF-108 | tetraphenylmethane core of TBPM: 71 mm, 30 g; HHTP with its boronate ester rings: 82 mm, 33 g | none |
-| COF-300 | TAM: 94 mm, 35 g | C₆H₄(CH)₂ (from terephthalaldehyde): 62 mm, 9 g |
+| COF-300 | TAM: 92 mm, 34 g | C₆H₄(CH)₂ (from terephthalaldehyde): 50 mm, 9 g |
 | CD-MOF-1 (6 mm per Å) | γ-cyclodextrin: 105 mm, 80 g; K⁺: 18 mm, 1 g | none |
 
-For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then touch, which still prints well). The COF-300 structure comes from cryo-electron diffraction and is less precise than the others (one of its aryl C–N bonds is 1.53 Å), and the model reproduces it as it is.
+For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then touch, which still prints well).
 
 **Crystal structures** (in [`examples/cifs/`](examples/cifs/)), from the [Crystallography Open Database](https://www.crystallography.net) (CC0, public domain) and the [CURATED COFs](https://github.com/danieleongari/CURATED-COFs) database (MIT licence), and for CD-MOF-1 the authors' deposition in the Cambridge Structural Database; the diffraction data were removed to keep the files small:
 
@@ -113,7 +113,7 @@ For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then tou
 | UiO-66 | COD 4512074 | S. Øien et al., *Cryst. Growth Des.* 2014, 14, 5370 |
 | COF-5 | CURATED 05001N2 | A. P. Côté et al., *Science* 2005, 310, 1166 |
 | COF-108 | CURATED 07013N3 | H. M. El-Kaderi et al., *Science* 2007, 316, 268 |
-| COF-300 | COD 4133669 | T. Sun et al., *J. Am. Chem. Soc.* 2019, 141, 10962 |
+| COF-300 | CURATED 18132N3 | T. Ma et al., *Science* 2018, 361, 48 (single-crystal X-ray diffraction) |
 | CD-MOF-1 | CSD LAJLAL | R. A. Smaldone et al., *Angew. Chem. Int. Ed.* 2010, 49, 8630 |
 
 ### How to assemble each demo
