@@ -2,7 +2,7 @@
   "format": "reticublox-package",
   "version": 1,
   "name": "HKUST-1 — molecular model from the crystal structure",
-  "about": "HKUST-1, built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one octahedral cage). Structure: COD 2300380 (CC0): A. A. Yakovenko et al., J. Appl. Cryst. 2013, 46, 346.",
+  "about": "HKUST-1, built from its crystal structure: every block is the real molecule or metal cluster, placed exactly as in the crystal, with the magnets meeting in the middle of each bond that links two blocks, so every bond length and angle is the real one. Same unit as the generic demo (one octahedral cage). Structure: COD 2300380 (CC0): A. A. Yakovenko et al., J. Appl. Cryst. 2013, 46, 346.",
   "builder": "cif",
   "cif": "cifs/hkust1.cif",
   "scale": 9,
@@ -12,7 +12,7 @@
       0.25,
       0.25
     ],
-    "radius": 1.227,
+    "radius": 8.93,
     "label": "one octahedral cage"
   }
 }

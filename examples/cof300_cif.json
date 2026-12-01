@@ -2,17 +2,23 @@
   "format": "reticublox-package",
   "version": 1,
   "name": "COF-300 — molecular model from the crystal structure",
-  "about": "COF-300, built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one adamantane cage). Structure: COD 4133669 (CC0): T. Sun et al., J. Am. Chem. Soc. 2019, 141, 10962.",
+  "about": "COF-300, built from its crystal structure: every block is the real molecule or metal cluster, placed exactly as in the crystal, with the magnets meeting in the middle of each bond that links two blocks, so every bond length and angle is the real one. Same unit as the generic demo (one adamantane cage). Structure: COD 4133669 (CC0): T. Sun et al., J. Am. Chem. Soc. 2019, 141, 10962.",
   "builder": "cif",
   "cif": "cifs/cof300.cif",
   "scale": 9,
   "unit": {
-    "centre": [
-      0,
-      0,
-      0.5
+    "keys": [
+      "-1,-1,-2,1",
+      "-1,-1,-4,2",
+      "-1,0,-2,1",
+      "0,-1,-2,1",
+      "0,-1,-4,2",
+      "0,-1,-6,3",
+      "0,-1,0,0",
+      "0,-1,1,3",
+      "0,0,-2,1",
+      "0,0,0,0"
     ],
-    "radius": 1.175,
     "label": "one adamantane cage"
   }
 }

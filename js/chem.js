@@ -185,7 +185,7 @@ export function parseMolecule(smiles, molblock = null) {
 /** A molecule straight from a 3D graph ({ atoms [{ el, p }], bonds [{ a, b, order }] }), no RDKit: used for
  *  pieces of a crystal structure, including metal clusters that RDKit's valence rules would refuse. */
 export function moleculeFromGraph(g) {
-  const atoms = g.atoms.map((a, i) => ({ i, x: a.p[0], y: a.p[1], z: a.p[2], el: a.el }));
+  const atoms = g.atoms.map((a, i) => ({ i, x: a.p[0], y: a.p[1], z: a.p[2], el: a.el, ...(a.multi ? { multi: true } : {}) }));
   const bonds = g.bonds.map(b => ({ a: b.a, b: b.b, order: b.order || 1 }));
   const adj = atoms.map(() => []);
   for (const b of bonds) { adj[b.a].push(b.b); adj[b.b].push(b.a); }
@@ -442,7 +442,7 @@ export function chemBlockToSpec(cb, { name, kind, scale, P, polarity }) {
  * and the bill of materials work unchanged; the atoms are posed so each arm tip lies on its direction.
  * targets: unit vectors the arms must follow (the net's, or an ideal geometry) or null (as drawn).
  */
-export function moleculeModelSpec(mm, conns, cb, { group, ext = 0, scale, P, targets = null, name, kind, polarity, maxBend = 0, fixed = null }) {
+export function moleculeModelSpec(mm, conns, cb, { group, ext = 0, scale, P, targets = null, name, kind, polarity, maxBend = 0, fixed = null, bondJoints = false }) {
   // fixed: { centre (Å), dirs, lengths (mm) } in the molecule's own frame, arms in connection order —
   // a piece placed exactly as in its crystal (no turning, no reordering)
   const n = conns.length;
@@ -455,7 +455,7 @@ export function moleculeModelSpec(mm, conns, cb, { group, ext = 0, scale, P, tar
   // opened up into 3D. A flat molecule meeting a non-flat vertex (BTC in tbo) sits in the plane
   // normal to the arms' resultant, and its magnet fittings bend to meet the net instead.
   // A 3D structure from a file is already its real shape: it is only turned as a whole.
-  const rigid = cb.ctrAtom == null || mm.is3D;
+  const rigid = !!fixed || cb.ctrAtom == null || mm.is3D; // a piece placed as in its crystal never moves
   let aim = tset, nt = null;
   const sum = tset.reduce((a, t) => v3.add(a, t), [0, 0, 0]);
   if (!fixed && rigid && planeNormal(u) && tset.length >= 3 && v3.len(sum) > 0.05 && tset.some(t => Math.abs(v3.dot(t, v3.norm(sum))) > 0.02)) {
@@ -557,9 +557,20 @@ export function moleculeModelSpec(mm, conns, cb, { group, ext = 0, scale, P, tar
   else if (targets || Math.max(...lengths) - Math.min(...lengths) < 0.1 * Math.max(...lengths)) {
     const L = Math.max(...lengths); lengths = lengths.map(() => L);
   }
+  // bond joints (pieces placed as in their crystal): a cut bond to a single partner atom becomes a rod from
+  // the atom to the bond's midpoint, where the two magnet faces meet, square to the bond. Assembled, every
+  // atom is exactly where it is in the crystal. netDir: the direction to the neighbouring block (for posing).
+  // A link of several bonds (a K⁺ held by two O's) works the same way between the centre of its own atoms and
+  // the centre of its partners (the * sits there), with a rod from each atom to the magnet face.
+  const bondArm = (c, i) => {
+    if (!bondJoints || c.toward === undefined) return null;
+    const A = v3.mul(centroidOf(connAtoms(c).map(k => pos[k])), scale), B = v3.mul(pos[c.toward], scale), d = v3.sub(B, A), L = v3.len(d);
+    if (L < 1e-6) return null;
+    return { dir: v3.norm(d).map(clean), at: A.map(clean), length: L / 2, bulges: [], bond: true, netDir: tgt[i].map(clean) };
+  };
   return {
     name, kind, polarity, hubRadius: 0, style: 'model',
-    arms: tgt.map((d, i) => ({ dir: d.map(clean), length: lengths[i], bulges: [] })),
+    arms: tgt.map((d, i) => bondArm(conns[i], i) || ({ dir: d.map(clean), length: lengths[i], bulges: [] })),
     model: {
       atoms, bonds, fittings: conns.map(c => (c.atoms ? c.atoms.map(k => idx.get(k)) : idx.get(c.atom))), minLen,
       // how far each fitting's rod bends away from its net edge (degrees)

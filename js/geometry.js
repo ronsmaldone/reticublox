@@ -60,6 +60,7 @@ export function checkSpec(spec, P) {
     // no thin rods or flares to check
   } else if (spec.model) {
     spec.arms.forEach((a, i) => {
+      if (a.bond) return; // a bond joint is the bond itself
       for (const A of fitAtoms(spec.model, i)) {
         const f = v3.len(v3.sub(armTip(a, a.length - P.flareLength), A.p));
         if (f < atomRadius(A.el, P) * 0.5) { w.push(`Magnet fitting ${i + 1} runs into its atom — press “Rebuild model & parts” after changing print settings.`); break; }
@@ -168,6 +169,16 @@ function buildModelParts(spec, P, parts, seg, flareR) {
   // fitting: rod from the atom to the flare start, then a flare along the net edge (so magnet faces
   // meet squarely); a sphere rounds the elbow when the rod has to bend to reach the edge
   spec.arms.forEach((arm, k) => {
+    // bond joint: the cut bond itself, from its atom to the midpoint (the magnet face)
+    if (arm.bond) {
+      const tip = armTip(arm), atoms = fitAtoms(spec.model, k);
+      if (atoms.length === 1) { parts.push(Manifold.cylinder(arm.length, P.rodRadius, P.rodRadius, seg).transform(alignZ(arm.dir, arm.at))); return; }
+      // several atoms: a rod from each to the face, and a short stub square to the face that holds the magnet
+      for (const { p: A } of atoms) { const r = v3.sub(tip, A); parts.push(Manifold.cylinder(v3.len(r), P.rodRadius, P.rodRadius, seg).transform(alignZ(r, A))); }
+      const stub = Math.min(arm.length, P.magnetThickness + P.clearance + 1.5);
+      parts.push(Manifold.cylinder(stub, P.rodRadius, P.rodRadius, seg).transform(alignZ(arm.dir, armTip(arm, arm.length - stub))));
+      return;
+    }
     const F = armTip(arm, arm.length - P.flareLength);
     for (const { p: A } of fitAtoms(spec.model, k)) {
       const r = v3.sub(F, A);
@@ -185,6 +196,12 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   if (spec.stack) parts.push(...stackPostParts(spec, P, seg));
   let solid = Manifold.union(parts);
   parts.forEach(p => p.delete());
+  // bond joints: nothing past the magnet face (an atom sphere bigger than half the bond is cut flat there)
+  const trims = spec.arms.filter(a => a.bond).map(a => {
+    const r = (P.atomRadius ?? 5.5) * 1.15 + 1;
+    return Manifold.cylinder(r + 1, r, r, seg).transform(alignZ(a.dir, armTip(a)));
+  });
+  if (trims.length) { const t = Manifold.union(trims); trims.forEach(x => x.delete()); const s3 = solid.subtract(t); solid.delete(); t.delete(); solid = s3; }
 
   // magnet pockets, along each arm (net edge) direction, and in each stacking post
   const pockets = spec.arms.map(arm =>
@@ -284,6 +301,13 @@ export function buildColorBodies(spec, P, colorOf, { inPlace = false } = {}) {
     const d = v3.sub(atoms[j].p, atoms[i].p);
     molParts.push(Manifold.cylinder(v3.len(d), P.rodRadius, P.rodRadius, aseg).transform(alignZ(d, atoms[i].p)));
   }
+  // half of each cut bond (a bond joint) is part of its atom, so it takes the atom's colour
+  spec.arms.forEach((a, k) => {
+    if (!a.bond) return;
+    const atoms = fitAtoms(spec.model, k), tip = armTip(a);
+    if (atoms.length === 1) molParts.push(Manifold.cylinder(a.length, P.rodRadius, P.rodRadius, aseg).transform(alignZ(a.dir, a.at)));
+    else for (const { p: A } of atoms) { const r = v3.sub(tip, A); molParts.push(Manifold.cylinder(v3.len(r), P.rodRadius, P.rodRadius, aseg).transform(alignZ(r, A))); }
+  });
   const molRegion = Manifold.union(molParts); molParts.forEach(m => m.delete());
   // shared surfaces leave zero-volume slivers: keep only real pieces (> 1 mm³)
   const clean = m => {

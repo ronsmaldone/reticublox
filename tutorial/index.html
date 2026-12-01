@@ -136,7 +136,7 @@
   <ul>
     <li><b>Reticular blocks:</b> simple hubs and arms that show the net clearly. They print quickly.</li>
     <li><b>Molecular models:</b> the real atoms and bonds of each molecule or metal cluster, which can be printed in color by element.</li>
-    <li>Ready-made <b>demo models</b> of seven famous frameworks, each one cage or pore, sized for a classroom.</li>
+    <li>Ready-made <b>demo models</b> of eight famous frameworks, each one cage or pore, sized for a classroom.</li>
   </ul>
 </div>
 
@@ -178,7 +178,7 @@
 <figure><img src="img/04-mof5.jpg" alt="The MOF-5 demo: eight nodes at the corners of a cube joined by twelve linkers, with the print list on the right" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 4.</b> MOF-5: 8 Zn₄O nodes at the corners of a cube and 12 BDC linkers along its edges. The bar above the view counts the blocks, and the list on the right says what to print.</figcaption></figure>
 <p>Look at the list on the right, under <b>To build the model on screen</b>. For one MOF-5 cage you need 8 node prints, 12 linker prints and 72 magnets. The list updates whenever the model changes.</p>
-<h3>The seven demos</h3>
+<h3>The eight demos</h3>
 <div class="tablewrap"><table>
   <tr><th>Demo</th><th>Net</th><th>What it shows</th><th class="num">Prints</th><th class="num">Magnets</th></tr>
   <tr><td>MOF-5 (IRMOF-1)</td><td>pcu</td><td>One cubic cage: Zn₄O clusters and BDC linkers</td><td class="num">20</td><td class="num">72</td></tr>
@@ -188,6 +188,7 @@
   <tr><td>COF-5</td><td>hcb</td><td>One hexagonal pore of a 2D COF: HHTP and BDBA</td><td class="num">12</td><td class="num">30</td></tr>
   <tr><td>COF-108</td><td>bor</td><td>One small cage of a 3D COF: TBPM and HHTP, joined directly</td><td class="num">10</td><td class="num">36</td></tr>
   <tr><td>COF-300</td><td>dia</td><td>One adamantane cage: TAM and terephthalaldehyde</td><td class="num">22</td><td class="num">64</td></tr>
+  <tr><td>CD-MOF-1</td><td>cdmof</td><td>One (γ-CD)₆ cube: γ-cyclodextrin and K⁺, joined directly. An edible MOF made from a sugar ring and potassium</td><td class="num">18</td><td class="num">96</td></tr>
 </table></div>
 <p class="meta">Magnet counts fill every pocket. The <a href="https://github.com/ronsmaldone/reticublox#demo-models-for-teaching">README</a> gives the smaller number needed for the joints only, the size of every part, and step-by-step assembly instructions for each demo.</p>
 
@@ -209,7 +210,7 @@
 
 <!-- ================================================================== -->
 <h2 id="molecular"><span class="partlabel">Part 5</span>Molecular models and color</h2>
-<p>Every demo also comes as a <b>molecular model</b>. Open <span class="ui">Demo model</span> again and choose <span class="ui">Molecular model from the crystal structure</span> under MOF-5. Reticublox reads the real crystal structure of MOF-5 and cuts it into its molecules and clusters. Each block now shows the actual atoms and bonds, with a magnet fitting where each linking bond was.</p>
+<p>Every demo also comes as a <b>molecular model</b>. Open <span class="ui">Demo model</span> again and choose <span class="ui">Molecular model from the crystal structure</span> under MOF-5. Reticublox reads the real crystal structure of MOF-5 and cuts it into its molecules and clusters. Each block now shows the actual atoms and bonds. The magnets meet in the middle of each bond that links two blocks, so the assembled model has the crystal's real bond lengths and angles.</p>
 <figure><img src="img/08-molecular.jpg" alt="The MOF-5 cage as a molecular model, with zinc, oxygen and carbon atoms" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 7.</b> MOF-5 as a molecular model, built from its crystal structure.</figcaption></figure>
 <p><span class="advtag">Advanced tab</span> Click <span class="ui">🎨 Style</span> to change how the model looks:</p>
@@ -319,7 +320,7 @@
 <ol class="steps">
   <li>In the <span class="ui">Advanced</span> tab, click <span class="ui">Start from a CIF</span> at the top of the builder.</li>
   <li>Click <span class="ui">⤓ Choose a CIF…</span> and pick a COF or MOF structure.</li>
-  <li>Reticublox cuts the framework at the bonds that link its building blocks (for example, the C–C bond of each carboxylate in a MOF, or the imine and boronate ester bonds in a COF). It works out the net and lists each kind of block under <b>What was found</b>. Click a block to see it.</li>
+  <li>Reticublox cuts the framework at the bonds that link its building blocks (for example, the C–C bond of each carboxylate in a MOF, the C=N bond of an imine COF, or the B–C bond next to each boronate ester ring). It works out the net and lists each kind of block under <b>What was found</b>. Click a block to see it. Every block is placed exactly as in the crystal, with the magnets meeting in the middle of each linking bond.</li>
   <li>Set the <b>Model scale</b> (mm per Å) and press <span class="ui">Build model &amp; parts</span>.</li>
 </ol>
 <figure><img src="img/23-cif.jpg" alt="The CIF builder showing the COF-5 crystal structure cut into a node and a linker" loading="lazy" width="1600" height="900">
@@ -476,11 +477,11 @@
 <h4>Questions</h4>
 <ol>
   <li>In MOF-5, the carboxylate group stays with the metal cluster. Which bond was cut to separate the linker from the node?</li>
-  <li>In COF-5, which type of bond links the HHTP and BDBA building blocks? What small molecule is released when it forms?</li>
+  <li>In COF-5, which ring forms between the HHTP and BDBA molecules? What small molecule is released when it forms? Which bond did Reticublox cut instead, and why might a single bond be easier to join with magnets?</li>
   <li>Why are these bonds a sensible place to cut the structure into blocks?</li>
 </ol>
 <details class="answers"><summary>Notes for teachers</summary>
-  <p>In MOF-5, the C–C bond between each carboxylate carbon and the benzene ring was cut; the Zn₄O(CO₂)₆ unit is the node. COF-5 forms boronate ester bonds (B–O) between the catechol groups of HHTP and the boronic acid groups of BDBA, releasing water (a condensation reaction). These are the bonds made when the framework is synthesised, so the blocks correspond to the starting molecules (or the clusters that form from them).</p>
+  <p>In MOF-5, the C–C bond between each carboxylate carbon and the benzene ring was cut; the Zn₄O(CO₂)₆ unit is the node. COF-5 forms boronate ester rings (two B–O bonds each) between the catechol groups of HHTP and the boronic acid groups of BDBA, releasing water (a condensation reaction). Reticublox keeps each ring whole with the HHTP block and cuts the B–C bond beside it instead, so each link is a single bond with the magnets meeting at its middle. In imine COFs and carboxylate MOFs the cut bond is the one made in the synthesis (C=N) or right next to it (the carboxylate C–C), so the blocks correspond closely to the starting molecules or the clusters that form from them.</p>
 </details>
 </div>
 

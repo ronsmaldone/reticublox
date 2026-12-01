@@ -33,5 +33,10 @@
     "file": "cof300.json",
     "name": "COF-300 — one adamantane cage",
     "cif": "cof300_cif.json"
+  },
+  {
+    "file": "cdmof1.json",
+    "name": "CD-MOF-1 — one (γ-CD)₆ cube",
+    "cif": "cdmof1_cif.json"
   }
 ]

@@ -624,7 +624,7 @@ function planStacking(an, nodes, linker, fit = null) {
   };
   const nodeVar = {}, nodeTurn = {}, linkVar = {}, linkTurn = {};
   if (onNodes) for (const [label, id] of Object.entries(nodes)) {
-    const D = part(id).spec.arms.map(x => x.dir), sites = [];
+    const D = part(id).spec.arms.map(x => x.netDir || x.dir), sites = [];
     an.net.verts.forEach((v, i) => {
       if (v.t !== label) return;
       const th = planarTurn(D, an.nbrs[i].map(n => v3.norm(n.vec)));
@@ -636,7 +636,7 @@ function planStacking(an, nodes, linker, fit = null) {
   }
   if (onLinks) for (const lid of linkIds) {
     // the directions this linker print sits along (keyed by print and direction)
-    const D = part(lid).spec.arms.map(x => x.dir), sites = [], seen = new Set();
+    const D = part(lid).spec.arms.map(x => x.netDir || x.dir), sites = [], seen = new Set();
     an.nbrs.forEach((list, i) => list.forEach(n => {
       if (fit && (fitClass(fit, an.net.verts[i].t, an.net.verts[n.j].t, v3.len(n.vec))?.id ?? linker) !== lid) return;
       const d = v3.norm(n.vec), k = dirKey(d);
@@ -1098,15 +1098,17 @@ function cifBlock(i, k = null) {
     const multi = C.fw.types.filter(x => x.role === 'node').length > 1;
     const name = `${C.name} ${t.metal ? 'SBU' : kind}${multi && kind === 'node' ? ' ' + t.label : ''}`;
     if (t.fixed) {
-      // a net not in the library: the block sits exactly as in the crystal, its arms reaching the magnet
-      // faces on the lines to its neighbours, all scaled by one factor (k mm per Å) so the model closes
+      // the block sits exactly as in the crystal. Each cut bond is a bond joint: the bond itself, split at
+      // its midpoint where the magnets meet, so assembled every atom is where the crystal has it. (A link
+      // of several bonds keeps a magnet fitting on the line to its neighbour.) One scale for everything.
       const kk = k ?? cifArmScale();
       const cb = moleculeToBlock(m.mm, m.conns, { ext: 0, geometryOverride: '' });
-      const spec = moleculeModelSpec(m.mm, m.conns, cb, { group: 'dummy', ext: 0, scale: C.scale, P: state.P, kind, maxBend: 35, name,
+      const spec = moleculeModelSpec(m.mm, m.conns, cb, { group: 'dummy', ext: 0, scale: C.scale, P: state.P, kind, maxBend: 35, name, bondJoints: true,
         fixed: { centre: t.fixed.centre, dirs: t.fixed.dirs, lengths: t.fixed.t.map(x => x * kk) } });
       spec.kind = kind;
-      const b = spec.model.bend;
-      return { spec, smiles: m.smiles, fit: { ok: true, msg: `placed as in the crystal${b > 3 ? `; fittings bend up to ${b}°` : ''}` } };
+      const joints = spec.arms.filter(a => a.bond).length, b = spec.model.bend;
+      return { spec, smiles: m.smiles, fit: { ok: true, msg: joints === spec.arms.length ? `exactly as in the crystal; the magnets meet in the middle of each link${spec.model.fittings.some(f => Array.isArray(f)) ? ' (a forked rod where one link has several bonds)' : 'ing bond'}`
+        : `placed as in the crystal${b > 3 ? `; fittings bend up to ${b}°` : ''}` } };
     }
     // the molecule stays exactly as in the crystal (rigid); its magnet fittings point along the edges of
     // the ideal net with equal arms, so every copy fits every site and the model closes
@@ -1130,7 +1132,8 @@ function cifArmScale() {
   C.fw.types.forEach((t, i) => {
     if (!t.fixed) return;
     const r = cifBlock(i, C.scale);
-    if (r.spec) t.fixed.t.forEach((x, a) => { k = Math.max(k, r.spec.model.minLen[a] / x); });
+    // bond joints fit at any scale; only a magnet fitting on a multi-bond link may need it raised
+    if (r.spec) t.fixed.t.forEach((x, a) => { if (!r.spec.arms[a].bond) k = Math.max(k, r.spec.model.minLen[a] / x); });
   });
   cifK = { key, k: Math.ceil(k * 10) / 10 };
   return cifK.k;
@@ -1154,7 +1157,7 @@ function renderCif() {
   const pick = `<div class="row"><button class="${C ? 'ghost' : 'primary'}" data-act="cifopen">⤓ ${C ? 'Choose another CIF…' : 'Choose a CIF…'}</button>${C ? `<span class="cifname">${esc(C.name)}.cif</span>` : ''}</div>`;
   let html = `<div class="wtitle">Model a framework from its crystal structure</div>` + section(1, 'Crystal structure', `
     <p class="hint">A COF or MOF unit cell (.cif) from Materials Studio, Mercury, VESTA, CrystalMaker or similar. The framework is cut into its building blocks at the bonds that link them, and the magnet connections go exactly where those bonds were:</p>
-    <ul class="hint"><li><b>COFs:</b> imine, hydrazone, azine and β-ketoenamine bonds.</li><li><b>MOFs:</b> each carboxylate's C–C bond (the carboxylate stays with the metal cluster, the SBU) and metal–N bonds of pyridyl and azolate linkers.</li></ul>
+    <ul class="hint"><li><b>COFs:</b> imine, hydrazone, azine and β-ketoenamine bonds, and the B–C bond of boronate ester and boroxine rings.</li><li><b>MOFs:</b> each carboxylate's C–C bond (the carboxylate stays with the metal cluster, the SBU) and metal–N bonds of pyridyl and azolate linkers.</li></ul>
     <p class="hint">The net is worked out from how the blocks connect. Every block prints as a molecular model in the exact conformation from the file.</p>
     ${pick}${state.cifError ? `<p class="fit bad">${esc(state.cifError)}</p>` : ''}`, C ? 'adv' : '');
   if (!C) return html;
@@ -1173,11 +1176,13 @@ function renderCif() {
   };
   html += section(2, 'What was found', `
     <div class="info"><table>
-      <tr><th>Net</th><td>${esc(netTitle(fw.net))} (${fw.dim}D)</td></tr>
+      <tr><th>Net</th><td>${fw.libNet && NETS[fw.libNet] ? `${esc(fw.libNet.replace('_t', ''))} · ${esc(NETS[fw.libNet].title)}` : 'not in the library'} (${fw.dim}D), ${fw.net === 'cif' ? 'blocks placed as in the crystal' : 'blocks fitted to the ideal net'}</td></tr>
       <tr><th>Type</th><td>${fw.cls === 'mof' ? 'MOF' : 'COF'} · ${fw.mode === 'linker' ? 'node ⟷ linker ⟷ node' : 'node ⟷ node, directly'}</td></tr></table></div>
     ${blocks.map(card).join('')}
     ${fw.notes.length ? `<div class="hint">${fw.notes.map(esc).join('<br>')}</div>` : ''}
-    <p class="hint">Click a block to see it. Magnet fittings start at the atoms of the cut bonds (forking when one link has several) and run to ${fw.crystalNet ? 'the line between neighbouring blocks, as they sit in the crystal' : 'the edges of the ideal net'}.</p>`);
+    <p class="hint">Click a block to see it. ${fw.net === 'cif'
+      ? 'Every block sits exactly as in the crystal: the magnets meet in the middle of each bond that links two blocks, so all bond lengths and angles are the crystal’s.'
+      : `Magnet fittings start at the atoms of the cut bonds (forking when one link has several) and run to ${fw.crystalNet ? 'the line between neighbouring blocks, as they sit in the crystal' : 'the edges of the ideal net'}.`}</p>`);
   // size: node centre → node centre at this scale
   const node = blocks.find(([t]) => t.role === 'node')?.[1].spec, link = blocks.find(([t]) => t.role === 'linker')?.[1].spec;
   const E = node ? 2 * meanArm(node) + (link ? reach(link.arms[0]) + reach(link.arms[1]) : 0) : 0;
@@ -1555,7 +1560,7 @@ $('#bom').addEventListener('click', async e => {
 const modelLook = spec => spec.model ? {
   atoms: spec.model.atoms.map(a => ({ p: a.p, r: atomRadius(a.el, state.P) })),
   bonds: spec.model.bonds,
-  arms: spec.arms.map((a, k) => ({ dir: a.dir, from: [].concat(spec.model.fittings[k]).map(i => spec.model.atoms[i].p), tip: armTip(a) })),
+  arms: spec.arms.map((a, k) => ({ dir: a.netDir || a.dir, bond: !!a.bond, from: [].concat(spec.model.fittings[k]).map(i => spec.model.atoms[i].p), tip: armTip(a) })),
 } : null;
 /** Centre → magnet face distance of an arm (arms of crystal pieces start at their atom, not the centre). */
 const reach = a => v3.len(armTip(a));
@@ -1577,7 +1582,7 @@ function showAssembly() {
   const lp = part(a.linker);
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
   const exactLook = p => state.asmLook === 'exact' ? {
-    mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.dir),
+    mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.netDir || x.dir),
     bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.positions, color: hexNum(b.color) })) : null,
   } : {};
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
@@ -1608,7 +1613,16 @@ function showAssembly() {
     nodeRot: v => (st.nodeTurn[v.i] != null && st.nodeVar[`${v.i}|0`] ? rotZ(st.nodeTurn[v.i]) : null),
     linkRot: d => (st.linkTurn[dirKey(d)] != null ? rotZ(st.linkTurn[dirKey(d)]) : null),
   } : null;
-  viewer.showAssembly(patch, { stack: stackLook,
+  // a crystal net: every copy turned exactly as it sits in the crystal
+  const siteRot = an.nodePose ? {
+    node: v => an.nodePose[v.i]?.R || null,
+    link: n => {
+      const [, , ia, ib] = patch.edges[n], ka = patch.verts[ia].key.split(',').map(Number), kb = patch.verts[ib].key.split(',').map(Number);
+      const k = an.nbrs[ka[3]].findIndex(x => x.j === kb[3] && [0, 1, 2].every(c => x.off[c] === kb[c] - ka[c]));
+      return an.linkPose?.[ka[3]]?.[k]?.R || null;
+    },
+  } : null;
+  viewer.showAssembly(patch, { stack: stackLook, siteRot,
     edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
     linker: linkerLook,
@@ -1623,7 +1637,7 @@ function showAssembly() {
     ? `Edges (centre–centre) ${fmt(Math.min(...spans), 0)}–${fmt(Math.max(...spans), 0)} mm: ${lp ? 'a linker length for each' : 'node arms fitted to each'}, so every pair of magnets meets flush.`
     : `Edge (centre–centre) ${fmt(E, 0)} mm.`;
   lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : edgeNote} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
-  $('#viewInfo').textContent = `${a.net === 'cif' ? 'crystal net' : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
+  $('#viewInfo').textContent = `${a.net === 'cif' ? `${state.cif?.fw?.libNet ? state.cif.fw.libNet.replace('_t', '') + ', ' : ''}as in the crystal` : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
   renderEditBar(patch);
 }
 $('#asmLook').addEventListener('click', e => {
@@ -1689,7 +1703,7 @@ function assemblyGuide() {
   const P = state.P;
   return [
     'RETICUBLOX — assembly guide', '',
-    state.asm ? `Framework: ${state.builder === 'cif' && state.cif ? `from ${state.cif.name}.cif, ` : CLS[W.cls] ? CLS[W.cls] + ' ' : ''}${net(state.asm.net).dim}D, ${state.asm.net === 'cif' ? `net taken from the crystal, scaled ${state.asm.k} mm per Å` : `net ${state.asm.net.replace('_t', '')} (${NETS[state.asm.net].title}, ${NETS[state.asm.net].sg})`}` : '',
+    state.asm ? `Framework: ${state.builder === 'cif' && state.cif ? `from ${state.cif.name}.cif, ` : CLS[W.cls] ? CLS[W.cls] + ' ' : ''}${net(state.asm.net).dim}D, ${state.asm.net === 'cif' ? `${state.cif?.fw?.libNet ? `net ${state.cif.fw.libNet.replace('_t', '')}, ` : ''}blocks placed as in the crystal, ${state.asm.k} mm per Å` : `net ${state.asm.net.replace('_t', '')} (${NETS[state.asm.net].title}, ${NETS[state.asm.net].sg})`}` : '',
     `Magnets: ${P.magnetDiameter} x ${P.magnetThickness} mm discs (pocket ${(P.magnetDiameter + 2 * P.clearance).toFixed(2)} x ${(P.magnetThickness + P.clearance).toFixed(2)} mm).`, '',
     'POLARITY (important):',
     '  "N out": insert every magnet with its NORTH pole facing outwards. "S out": SOUTH pole outwards.',
@@ -1929,5 +1943,5 @@ $('#uiMode').addEventListener('click', e => {
     console.error(e);
     status('Chemistry toolkit failed to load — generic blocks still work');
   }
-  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES };
+  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage };
 })();

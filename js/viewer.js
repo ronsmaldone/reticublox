@@ -241,6 +241,8 @@ export class Viewer {
       }
       for (const arm of model.arms) {
         const d = apply(R, arm.dir), tip = at(arm.tip);
+        // bond joint: the cut bond from its atom to the magnet face in the middle
+        if (arm.bond) { for (const from of arm.from) { const f = at(from), r = v3.sub(tip, f); place(unitCyl, m, f, v3.norm(r), v3.len(r), P.rodRadius); } continue; }
         const F = v3.sub(tip, v3.mul(d, P.flareLength));
         for (const from of arm.from) { // several when one carboxylate bridges two metals
           const f = at(from), r = v3.sub(F, f);
@@ -289,7 +291,7 @@ export class Viewer {
       const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.add(v3.mul(v.pos, E), L.off);
-      const turn = look.stack?.nodeRot?.(v);
+      const turn = look.siteRot?.node(v) || look.stack?.nodeRot?.(v);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
@@ -309,7 +311,7 @@ export class Viewer {
         const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
-        const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.stack?.linkRot?.(d);
+        const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
         if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
         const half = lk.len / 2;
         if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); continue; } }

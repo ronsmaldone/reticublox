@@ -2,7 +2,7 @@
   "format": "reticublox-package",
   "version": 1,
   "name": "ZIF-8 — molecular model from the crystal structure",
-  "about": "ZIF-8, built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one sodalite cage). Structure: COD 7111973 (CC0): O. Shekhah et al., Chem. Commun. 2014, 50, 2089.",
+  "about": "ZIF-8, built from its crystal structure: every block is the real molecule or metal cluster, placed exactly as in the crystal, with the magnets meeting in the middle of each bond that links two blocks, so every bond length and angle is the real one. Same unit as the generic demo (one sodalite cage). Structure: COD 7111973 (CC0): O. Shekhah et al., Chem. Commun. 2014, 50, 2089.",
   "builder": "cif",
   "cif": "cifs/zif8.cif",
   "scale": 9,
@@ -12,7 +12,7 @@
       0,
       0
     ],
-    "radius": 1.601,
+    "radius": 12.44,
     "label": "one sodalite cage"
   }
 }

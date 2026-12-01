@@ -1,0 +1,46 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "CD-MOF-1 — one (γ-CD)₆ cube",
+  "about": "CD-MOF-1, made from γ-cyclodextrin (a ring of eight glucose units) and potassium ions: K⁺ ions join six γ-cyclodextrins into a cube, and the cubes join into a body-centred cubic framework. This demo is one (γ-CD)₆ cube: 6 γ-cyclodextrins on the faces and the 12 K⁺ ions that hold them together. Net from the crystal structure (R. A. Smaldone et al., Angew. Chem. Int. Ed. 2010, 49, 8630).",
+  "cls": "mof",
+  "dim": 3,
+  "net": "cdmof",
+  "mode": "direct",
+  "scale": 6,
+  "slots": {
+    "v:K": {
+      "source": "generic",
+      "generic": {
+        "shape": "sphere"
+      }
+    },
+    "v:C": {
+      "source": "generic",
+      "generic": {}
+    }
+  },
+  "unit": {
+    "keys": [
+      "0,0,0,25",
+      "0,0,0,26",
+      "0,0,0,29",
+      "-1,0,0,28",
+      "0,-1,0,24",
+      "0,0,-1,27",
+      "-1,-1,0,21",
+      "-1,0,-1,20",
+      "-1,0,0,16",
+      "-1,0,0,18",
+      "0,-1,-1,22",
+      "0,-1,0,19",
+      "0,-1,0,23",
+      "0,0,-1,14",
+      "0,0,-1,17",
+      "0,0,0,12",
+      "0,0,0,13",
+      "0,0,0,15"
+    ],
+    "label": "one (γ-CD)₆ cube"
+  }
+}

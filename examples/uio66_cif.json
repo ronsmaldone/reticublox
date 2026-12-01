@@ -2,7 +2,7 @@
   "format": "reticublox-package",
   "version": 1,
   "name": "UiO-66 — molecular model from the crystal structure",
-  "about": "UiO-66, built from its crystal structure: every block is the real molecule or metal cluster, cut at the bonds that link them, with magnet fittings where those bonds were. Same unit as the generic demo (one octahedral cage). Structure: COD 4512074 (CC0): S. Øien et al., Cryst. Growth Des. 2014, 14, 5370.",
+  "about": "UiO-66, built from its crystal structure: every block is the real molecule or metal cluster, placed exactly as in the crystal, with the magnets meeting in the middle of each bond that links two blocks, so every bond length and angle is the real one. Same unit as the generic demo (one octahedral cage). Structure: COD 4512074 (CC0): S. Øien et al., Cryst. Growth Des. 2014, 14, 5370.",
   "builder": "cif",
   "cif": "cifs/uio66.cif",
   "scale": 9,
@@ -10,9 +10,9 @@
     "centre": [
       0,
       0,
-      0.5
+      0.3333
     ],
-    "radius": 0.727,
+    "radius": 15.02,
     "label": "one octahedral cage"
   }
 }

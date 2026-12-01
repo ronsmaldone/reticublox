@@ -6,6 +6,7 @@
 //   .cif          symmetry-expanded, molecules rebuilt across the cell edges, bonds as for .xyz.
 //                 Metals are left out, so a MOF CIF falls apart into its organic linkers.
 import { v3, NETS, analyseNet, describeGeometry } from './nets.js';
+import { fitRotation, rotBetween, axisAngle, apply, mulM } from './rot.js';
 
 export const IMPORT_ACCEPT = '.mol,.sdf,.sd,.mol2,.xyz,.pdb,.ent,.cif';
 
@@ -424,13 +425,14 @@ function writeV2000(atoms, bonds, title) {
 /**
  * A COF or MOF crystal structure → its building blocks and net, keeping the computed conformation.
  *   1. rebuild the periodic bond network of one cell (bonds across the cell edges included, metal–ligand bonds too);
- *   2. cut the linkage bonds: COFs at imine C=N, hydrazone, azine, β-ketoenamine C–N, boronate-ester
- *      B–O and boroxine B–C; MOFs at each
+ *   2. cut the linkage bonds: COFs at imine C=N, hydrazone, azine, β-ketoenamine C–N, boron rings
+ *      (boronate ester, boroxine) at their B–C bond; MOFs at each
  *      carboxylate's C–C bond (the carboxylate stays with the metal cluster) and at metal–N bonds;
  *   3. each piece is one copy of a monomer: ≥3 cuts → node, 2 cuts → linker; copies are grouped
  *      into types by formula; the most typical copy of each type is kept, exactly as computed;
- *   4. nodes + the linkers (or direct bonds) between them form the net, matched to the library
- *      by dimension and coordination sequences.
+ *   4. nodes + the linkers (or direct bonds) between them form the net, named from the library
+ *      by dimension and coordination sequences; the blocks are placed as in the crystal (its own net,
+ *      and each copy's pose), so the assembled model has the crystal's bond lengths and angles.
  * Each block comes back as a graph (and, if organic, a molblock) with a * atom where its partner across each
  * cut sat, so its connection points, and the direction of every magnet fitting, are the crystal's own.
  * → { name, cls, dim, net, mode: 'linker'|'direct', types: [{ role, label?, cn, perCell, formula, metal, graph, molblock, spread }], notes }
@@ -490,17 +492,15 @@ export function importFramework(text, filename = '') {
       cuts.push({ a: i, b: j, sh });
     }
   }
-  // boron COFs: a boronate ester (B bonded to one aryl C and two catechol O, as in COF-5 and COF-108)
-  // is cut at both B–O bonds, so the catechol (HHTP …) and the boronic-acid part (BDBA, TBPM …) are the
-  // blocks, joined by a forked link; a boroxine B₃O₃ ring (COF-1, COF-102) stays whole as a node and is
-  // cut at its B–C bonds
+  // boron COFs: the boron ring stays whole and the cut is its B–C(aryl) bond, a single bond. A boronate
+  // ester C₂O₂B ring (COF-5, COF-108) goes with the catechol (HHTP …); a boroxine B₃O₃ ring (COF-1,
+  // COF-102) is a node of its own
   for (let i = 0; i < n; i++) {
     if (el(i) !== 'B') continue;
     const h = heavy(i), os = h.filter(([j]) => el(j) === 'O'), cs = h.filter(([j]) => el(j) === 'C');
     if (h.length !== 3 || os.length !== 2 || cs.length !== 1) continue;
     const oNb = os.map(([o]) => heavy(o).filter(([x]) => x !== i));
-    if (oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'C')) for (const [o, sh] of os) cuts.push({ a: i, b: o, sh });
-    else if (oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'B')) { const [c, sh] = cs[0]; cuts.push({ a: i, b: c, sh }); }
+    if (oNb.every(nbs => nbs.length === 1 && ['C', 'B'].includes(el(nbs[0][0])))) { const [c, sh] = cs[0]; if (!inSmallRing(i, c, sh)) cuts.push({ a: i, b: c, sh }); }
   }
   const carboxC = new Set();
   // MOFs: a carboxylate's C–C bond (the carboxylate C is the point of extension and goes with the
@@ -636,28 +636,28 @@ export function importFramework(text, filename = '') {
     match = { key, map };
     break;
   }
-  // not in the library: use the crystal's own net (block centres and links as they sit in the cell)
-  const crystal = !match;
-  if (crystal) match = { key: 'cif', map: Object.fromEntries(nodeTypes.map((t, k) => [t, String.fromCharCode(65 + k)])) };
-  if (!crystal && nodeTypes.length > new Set(Object.values(match.map)).size)
-    notes.push(`Two different node molecules sit on equivalent sites of ${match.key}; the first is used for both.`);
+  // The blocks are placed as in the crystal (its own net: block centres, links and how each copy is turned),
+  // so every bond length and angle is the crystal's; a library net only names it. If the copies of a block
+  // differ a lot (an optimised cell without symmetry, floppy side chains), one printed copy cannot sit
+  // exactly at every site: then a library net is used instead, its ideal edges taking up the differences.
+  const libMatch = match, libNet = match?.key || null;
+  const crystalMap = Object.fromEntries(nodeTypes.map((t, k) => [t, String.fromCharCode(65 + k)]));
+  if (libMatch && nodeTypes.length > new Set(Object.values(libMatch.map)).size)
+    notes.push(`Two different node molecules sit on equivalent sites of ${libMatch.key}; the first is used for both.`);
 
-  // ---- blocks: the most typical copy of each type, its partners across the cuts as * atoms
+  // ---- blocks: the most typical copy of each type (from the first net), its partners across the cuts as * atoms
   const out = [];
   const usedTypes = mode === 'linker' ? [...nodeTypes, ...new Set(real.filter(f => f.links.length === 2).map(f => f.type))] : nodeTypes;
-  const seenLabel = new Set();
-  const X = crystal ? crystalGeometry() : null;
+  const X = crystalGeometry();
+  const typical = new Map(); // type → its printed copy (the one every site is posed from)
   for (const t of usedTypes) {
     const T = types[t];
-    const label = T.cn === 2 ? null : match.map[t];
-    if (label && seenLabel.has(label)) continue;
-    if (label) seenLabel.add(label);
-    // a crystal net is built from the first net's nodes, so print one of those
-    const pool = crystal && T.cn !== 2 ? T.copies.filter(f => comp[vIdx.get(f.id)] === 0) : T.copies;
+    const pool = T.cn !== 2 ? T.copies.filter(f => comp[vIdx.get(f.id)] === 0) : T.copies;
     const { copy, spread } = typicalCopy(pool, f => f.atoms.filter(i => el(i) !== 'H').map(i => frac2cart(M, v3.add(cellAtoms[i].f, off[i]))));
+    typical.set(t, copy);
     out.push({
-      ...(crystal ? { fixed: T.cn === 2 ? X.linkerArms(copy) : X.nodeArms(copy) } : {}),
-      role: T.cn === 2 ? 'linker' : 'node', label, cn: T.cn, formula: T.formula,
+      type: t, fixed: T.cn === 2 ? X.linkerArms(copy) : X.nodeArms(copy),
+      role: T.cn === 2 ? 'linker' : 'node', label: T.cn === 2 ? null : crystalMap[t], cn: T.cn, formula: T.formula,
       perCell: T.copies.length / nComp, spread,
       metal: copy.atoms.some(isMetal),
       ...piece(copy, cellAtoms, M, off, el, `${base} ${T.cn === 2 ? 'linker' : 'node'}`),
@@ -665,8 +665,27 @@ export function importFramework(text, filename = '') {
   }
   const linkers = out.filter(o => o.role === 'linker');
   if (mode === 'linker' && linkers.length > 1) notes.push(`${linkers.length} different linker molecules found; the first (${linkers[0].formula}) is used.`);
-  if (crystal) notes.push(`This net (${nodeTypes.map(t => types[t].cn).join(',')}-connected) is not in the library, so the blocks are placed as in the crystal itself.`);
-  return { name: base, cls: metals.length ? 'mof' : 'cof', dim, net: match.key, mode, types: out, notes, ...(crystal ? { crystalNet: X.net(match.map) } : {}) };
+  if (!libNet) notes.push(`This net (${nodeTypes.map(t => types[t].cn).join(',')}-connected) is not in the library.`);
+  const crystalNet = X.net(crystalMap, typical);
+  const loose = Math.max(0, ...crystalNet.nodePose.map(p => p.rms), ...(crystalNet.linkPose || []).flat().filter(Boolean).map(p => p.rms));
+  const cls = metals.length ? 'mof' : 'cof';
+  if (libMatch && loose > 0.3) {
+    notes.push(`The copies of a building block in this crystal differ by up to ${loose.toFixed(1)} Å, so one printed piece can't sit exactly at every site. The blocks are fitted to the ideal ${libNet} net instead, and their magnet fittings bend to meet it.`);
+    const seen = new Set(), ideal = [];
+    for (const o of out) {
+      const label = o.role === 'linker' ? null : libMatch.map[o.type];
+      if (label && seen.has(label)) continue;
+      if (label) seen.add(label);
+      const { fixed, ...rest } = o;
+      ideal.push({ ...rest, label });
+    }
+    return { name: base, cls, dim, net: libNet, libNet, mode, types: ideal, notes };
+  }
+  // copies that are mirror images of the printed piece (a chiral conformation and its enantiomer)
+  const mirrors = crystalNet.nodePose.filter(p => p.mirror).length + (crystalNet.linkPose || []).flat().filter(p => p?.mirror).length;
+  if (mirrors) notes.push('Some copies in the crystal are mirror images of the printed piece: the model shows them mirrored. To build them exactly, print those with the part mirrored in the slicer.');
+  if (loose > 0.1) notes.push(`The copies of a building block in this crystal differ by up to ${loose.toFixed(2)} Å; the most typical one is printed for all of them.`);
+  return { name: base, cls, dim, net: 'cif', libNet, mode, types: out, notes, crystalNet };
 
   /**
    * The crystal's own net. Each node sits at the centre of its connection points; each link runs from node
@@ -710,7 +729,16 @@ export function importFramework(text, filename = '') {
       const tNode = (E, other) => tOf(v3.sub(E.P, T(E.shift)), v3.sub(other.P, T(E.shift)), E.l);
       return { centre: mid, dirs: [v3.norm(v3.sub(E0.P, mid)), v3.norm(v3.sub(E1.P, mid))], t: [half - tNode(E0, E1), half - tNode(E1, E0)] };
     };
-    const net = labelOf => {
+    // heavy atoms of a copy, relative to a centre, and its link atoms (the anchors a pose is fitted on)
+    // (the partner atoms across the cuts count too: a symmetric piece, such as TAM, fits its own atoms in
+    // several ways, but only one also points every linking bond at its neighbour)
+    const shape = (f, c) => ({
+      pts: [...f.atoms.filter(i => el(i) !== 'H').map(i => ({ el: el(i), p: v3.sub(at(i, off[i]), c) })),
+        ...f.links.flatMap(l => l.pairs.map(q => ({ el: '*', p: v3.sub(at(q.partner, q.partnerShift), c) })))],
+      // anchors: each link's own atoms, or its partners when they sit on the centre (a one-atom node, Zn in ZIF-8)
+      anchors: f.links.map(l => { const a = v3.sub(own(l), c); return v3.len(a) > 0.3 ? a : v3.sub(mean(l.pairs.map(q => at(q.partner, q.partnerShift))), c); }),
+    });
+    const net = (labelOf, typical) => {
       const vs = nodes.filter(f => comp[vIdx.get(f.id)] === 0);
       const vi = new Map(vs.map((f, k) => [f.id, k]));
       const cart = vs.map(centre);
@@ -734,8 +762,22 @@ export function importFramework(text, filename = '') {
           if (color[n.j] === -1) { color[n.j] = 1 - color[q[k]]; q.push(n.j); } else if (color[n.j] === color[q[k]]) bipartite = false;
         }
       }
+      // how each copy sits: the rotation (or rotation-reflection) taking the printed copy onto it
+      const typNode = new Map(), typLink = new Map();
+      const nodeShape = f => shape(f, centre(f));
+      const linkShape = g => shape(g, linkerArms(g).centre);
+      const nodePose = vs.map(f => {
+        if (!typNode.has(f.type)) typNode.set(f.type, nodeShape(typical.get(f.type)));
+        return poseOf(typNode.get(f.type), nodeShape(f));
+      });
+      const linkPose = mode === 'linker' ? vs.map(f => f.links.map(l => {
+        const g = byId.get(l.to);
+        if (!g || g.links.length !== 2) return null;
+        if (!typLink.has(g.type)) typLink.set(g.type, linkShape(typical.get(g.type) || g));
+        return poseOf(typLink.get(g.type), linkShape(g));
+      })) : null;
       return {
-        key: 'cif', crystal: true, dim, cell: M, cart, nbrs, types, bipartite, color,
+        key: 'cif', crystal: true, dim, cell: M, cart, nbrs, types, bipartite, color, nodePose, linkPose,
         net: { verts: vs.map(f => ({ t: labelOf[f.type] })), dim },
         vertsPerCell: vs.length, edgesPerCell: nbrs.reduce((a, x) => a + x.length, 0) / 2,
       };
@@ -774,6 +816,7 @@ function piece(f, cellAtoms, M, off, el, title) {
     atoms[k0].p = v3.mul(ks.reduce((s, k) => v3.add(s, atoms[k].p), [0, 0, 0]), 1 / ks.length);
     for (const k of ks.slice(1)) { atoms[k].gone = true; for (const b of bonds) { if (b.b === k) b.b = k0; if (b.a === k) b.a = k0; } }
     atoms[k0].el = '*';
+    if (ks.length > 1) atoms[k0].multi = true; // a link of several bonds (no single bond to put the magnets in)
   }
   // the same own atom bonded to two partners of one connection: keep one bond
   const seenB = new Set();
@@ -783,7 +826,7 @@ function piece(f, cellAtoms, M, off, el, title) {
   let k = 0;
   atoms.forEach((a, i) => { idx[i] = keep[i] ? k++ : -1; });
   return {
-    graph: { atoms: atoms.filter((_, i) => keep[i]).map(a => ({ el: a.el, p: a.p })), bonds: bonds.filter(b => keep[b.a] && keep[b.b] && !b.dup).map(b => ({ a: idx[b.a], b: idx[b.b], order: b.order || 1 })) },
+    graph: { atoms: atoms.filter((_, i) => keep[i]).map(a => ({ el: a.el, p: a.p, ...(a.multi ? { multi: true } : {}) })), bonds: bonds.filter(b => keep[b.a] && keep[b.b] && !b.dup).map(b => ({ a: idx[b.a], b: idx[b.b], order: b.order || 1 })) },
     molblock: metal ? null : molblockOf(atoms, bonds, title),
   };
 }
@@ -797,6 +840,72 @@ function molblockOf(atoms, bonds, title) {
 }
 
 /** The copy closest to all the others (shape fingerprint: sorted distances from the centroid). */
+/**
+ * The pose of one copy of a block relative to its printed copy: R (3×3, a rotation, or a rotation with
+ * a reflection for a mirror-image copy) with R·typ ≈ copy, both about their own centres. Candidates come
+ * from matching link atoms (anchors); the best by atom fit is refined by least squares.
+ * typ, cpy: { pts: [{ el, p }], anchors: [p] } → { R, mirror, rms (Å) }
+ */
+function poseOf(typ, cpy) {
+  const Mz = [[1, 0, 0], [0, 1, 0], [0, 0, -1]];
+  const score = (R, pts) => {
+    let s = 0;
+    for (const a of pts) {
+      const q = apply(R, a.p);
+      let best = Infinity;
+      for (const b of cpy.pts) if (b.el === a.el) { const d = v3.len(v3.sub(q, b.p)); if (d < best) best = d; }
+      s += best * best;
+    }
+    return Math.sqrt(s / pts.length);
+  };
+  const frameOf = (a, b) => {
+    const x = v3.norm(a), y = v3.norm(v3.sub(b, v3.mul(x, v3.dot(b, x)))), z = v3.cross(x, y);
+    return [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]];
+  };
+  const Tr = R => [0, 1, 2].map(i => [0, 1, 2].map(j => R[j][i]));
+  let best = null;
+  for (const mirror of [false, true]) {
+    const tp = mirror ? typ.pts.map(a => ({ el: a.el, p: [a.p[0], a.p[1], -a.p[2]] })) : typ.pts;
+    const ta = mirror ? typ.anchors.map(p => [p[0], p[1], -p[2]]) : typ.anchors;
+    const cands = [];
+    const u0 = ta[0], i1 = ta.findIndex(p => v3.len(v3.cross(v3.norm(u0), v3.norm(p))) > 0.2);
+    if (i1 > 0) {
+      const A = frameOf(u0, ta[i1]), ang0 = Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.norm(u0), v3.norm(ta[i1])))));
+      cpy.anchors.forEach((b0, j0) => cpy.anchors.forEach((b1, j1) => {
+        if (j0 === j1) return;
+        const a = Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.norm(b0), v3.norm(b1)))));
+        if (Math.abs(a - ang0) < 0.25 && v3.len(v3.cross(v3.norm(b0), v3.norm(b1))) > 0.1) cands.push(mulM(frameOf(b0, b1), Tr(A)));
+      }));
+    }
+    if (i1 <= 0 || !cands.length || ta.length === 2) {
+      // collinear anchors (a straight linker), or no frame matched (a flexible piece): each end, every roll
+      for (const b of cpy.anchors) {
+        const R0 = rotBetween(v3.norm(u0), v3.norm(b));
+        for (let t = 0; t < 360; t += 4) cands.push(mulM(axisAngle(v3.norm(b), t * Math.PI / 180), R0));
+      }
+    }
+    for (const R of cands) {
+      const r = score(R, tp);
+      // a mirror image only when no plain rotation fits (a flat or symmetric piece is its own mirror image)
+      if (!best || r < best.rms - (mirror && !best.mirror ? 0.05 : 0)) best = { R, rms: r, mirror, tp };
+    }
+  }
+  if (!best) return { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], mirror: false, rms: Infinity };
+  // refine: least squares on the nearest-atom correspondences
+  for (let it = 0; it < 3; it++) {
+    const P = [], Q = [];
+    for (const a of best.tp) {
+      const q = apply(best.R, a.p);
+      let bp = null, bd = Infinity;
+      for (const b of cpy.pts) if (b.el === a.el) { const d = v3.len(v3.sub(q, b.p)); if (d < bd) { bd = d; bp = b.p; } }
+      if (bp) { P.push(a.p); Q.push(bp); }
+    }
+    const R = fitRotation(P, Q), r = score(R, best.tp);
+    if (r < best.rms - 1e-6) best = { ...best, R, rms: r }; else break;
+  }
+  return { R: best.mirror ? mulM(best.R, Mz) : best.R, mirror: best.mirror, rms: best.rms };
+}
+
 function typicalCopy(copies, coords) {
   const fp = copies.map(f => {
     const P = coords(f), c = v3.mul(P.reduce((s, p) => v3.add(s, p), [0, 0, 0]), 1 / P.length);
