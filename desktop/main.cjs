@@ -58,7 +58,14 @@ function selfTest(win) {
         const rcsrBridge = typeof window.reticubloxDesktop?.rcsrData === 'function';
         let rcsr2d = null;
         if (rcsrBridge && ${JSON.stringify(!!process.env.RETICUBLOX_SELFTEST_RCSR)}) { const t = await window.reticubloxDesktop.rcsrData(2); rcsr2d = { chars: t.length, kgm: t.includes('\\nkgm\\n') }; }
-        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d };
+        // movies: the recording format, and a one-second test recording of the 3D view
+        const mv = await import('./js/movie.js'), viewer = window.__reticublox?.viewer;
+        let movie = mv.recordFormat()?.ext || 'none';
+        if (viewer && movie !== 'none') {
+          const rec = await Promise.race([mv.record(viewer, { steps: [{ type: 'turn', angle: 60, dur: 1 }] }, { fps: 30 }).then(r => r.blob.size), new Promise(r => setTimeout(() => r(0), 15000))]);
+          movie += rec > 1000 ? ' ok' : ' failed';
+        }
+        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d, movie };
       })()`);
       console.log('SELFTEST', JSON.stringify(r));
     } catch (e) { console.log('SELFTEST failed', e.message); }
