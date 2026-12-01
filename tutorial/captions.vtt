@@ -201,44 +201,50 @@ Orthographic keeps parallel lines parallel, which is good for showing true angle
 00:05:15.816 --> 00:05:23.265
 Save image exports the view as a PNG, TIFF, GIF or PDF with a transparent background, ready for slides and worksheets.
 
-00:05:24.765 --> 00:05:27.115
+00:05:24.765 --> 00:05:29.220
+To show a framework to a class, switch from the Model builder to Movies.
+
+00:05:29.220 --> 00:05:37.512
+Add steps such as Build up, Turn, Tilt, Zoom and Fly to a view, preview them in the 3D view, and record the whole sequence as a video.
+
+00:05:39.012 --> 00:05:41.362
 Have a crystal structure of your own?
 
-00:05:27.115 --> 00:05:30.100
+00:05:41.362 --> 00:05:44.347
 In the Advanced tab, Start from a CIF reads a .
 
-00:05:30.100 --> 00:05:37.150
+00:05:44.347 --> 00:05:51.397
 cif file, finds the building blocks, works out the net, and builds a molecular model exactly as in the crystal.
 
-00:05:37.150 --> 00:05:39.436
+00:05:51.397 --> 00:05:53.684
 This is the COF-5 crystal structure.
 
-00:05:40.936 --> 00:05:47.563
+00:05:55.184 --> 00:06:01.811
 Before printing, measure your magnets and enter their size under Print and magnet settings, in the Advanced tab.
 
-00:05:47.563 --> 00:05:50.344
+00:06:01.811 --> 00:06:04.592
 The default is a 6 by 3 millimetre disc magnet.
 
-00:05:51.844 --> 00:05:56.541
+00:06:06.092 --> 00:06:10.788
 Download all saves a ZIP file with every STL file and an assembly guide.
 
-00:05:56.541 --> 00:06:01.302
+00:06:10.788 --> 00:06:15.550
 Molecular models also offer a 3MF file, for printing in color by element.
 
-00:06:02.802 --> 00:06:03.785
+00:06:17.050 --> 00:06:18.033
 Polarity matters.
 
-00:06:03.785 --> 00:06:09.163
+00:06:18.033 --> 00:06:23.410
 Push the node magnets in with north facing out, and the linker magnets with south facing out.
 
-00:06:09.163 --> 00:06:15.234
+00:06:23.410 --> 00:06:29.481
 Then nodes stick to linkers but push away from each other, so the model only goes together the right way.
 
-00:06:16.734 --> 00:06:17.369
+00:06:30.981 --> 00:06:31.617
 That's it.
 
-00:06:17.369 --> 00:06:22.645
+00:06:31.617 --> 00:06:36.892
 Load a demo, print a cage, and explore the chemistry of frameworks with your hands.
 
-00:06:22.645 --> 00:06:27.602
+00:06:36.892 --> 00:06:41.850
 The written tutorial, with classroom activities, is on the Reticublox website.

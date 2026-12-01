@@ -5,7 +5,7 @@ import AVFoundation
 import CoreGraphics
 import ImageIO
 
-struct Scene: Decodable { let id: String; let caption: String; let image: String; let frames: String?; let audio: String; let start: Double; let audioStart: Double; let duration: Double; let title: Bool }
+struct Scene: Decodable { let id: String; let caption: String; let image: String; let frames: String?; let hold: Bool?; let audio: String; let start: Double; let audioStart: Double; let duration: Double; let title: Bool }
 struct Manifest: Decodable { let width: Int; let height: Int; let fps: Int; let scenes: [Scene]; let total: Double }
 
 let args = CommandLine.arguments
@@ -34,7 +34,9 @@ var orbitCache: [String: [String]] = [:]
 func sceneImage(_ s: Scene, _ lt: Double) -> CGImage {
     if let d = s.frames {
         let fr = orbitCache[d] ?? orbitFrames(d); orbitCache[d] = fr
-        let n = fr.count, k = Int(lt * 15) % (2 * n - 2)
+        let n = fr.count
+        if s.hold == true { return image(fr[min(n - 1, Int(lt * 15))]) } // a clip: play once, then hold the last frame
+        let k = Int(lt * 15) % (2 * n - 2)
         return image(fr[k < n ? k : 2 * n - 2 - k])
     }
     return image(s.image)

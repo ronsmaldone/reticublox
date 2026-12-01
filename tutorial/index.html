@@ -35,7 +35,7 @@
   h4 { font-size: 17px; margin: 22px 0 4px; }
   .partlabel { display: block; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--hl); margin-bottom: 2px; }
   p, li { max-width: 46em; }
-  video { width: 100%; border-radius: 12px; background: #000; display: block; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  video { scroll-margin-top: 16px; width: 100%; border-radius: 12px; background: #000; display: block; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
   .videonote { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
   figure { margin: 18px 0 24px; }
   figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; display: block; background: var(--paper); }
@@ -93,12 +93,12 @@
 <section class="hero">
   <h1>Reticublox tutorial</h1>
   <p class="lede">Learn to design, 3D-print and build magnetic models of metal–organic frameworks (MOFs) and covalent organic frameworks (COFs). This guide is for students and for teachers planning a class. It takes about 30 minutes to work through on a computer, and the <a href="#teachers">classroom activities</a> at the end take one or more lessons each.</p>
-  <video controls preload="metadata" poster="img/poster.jpg">
+  <video id="video" controls preload="metadata" poster="img/poster.jpg">
     <source src="reticublox-tutorial.mp4" type="video/mp4">
     <track kind="captions" src="captions.vtt" srclang="en" label="English" default>
     Your browser can't play this video. <a href="reticublox-tutorial.mp4">Download it (MP4)</a>.
   </video>
-  <p class="videonote">Video tutorial, 6 minutes, with captions. <a href="reticublox-tutorial.mp4" download>Download the video (MP4, 45 MB)</a> to show it offline in class.</p>
+  <p class="videonote">Video tutorial, 7 minutes, with captions. <a href="reticublox-tutorial.mp4" download>Download the video (MP4, 47 MB)</a> to show it offline in class.</p>
   <p class="print-only">The video version of this tutorial is at ronsmaldone.github.io/reticublox/tutorial/</p>
 </section>
 
@@ -116,6 +116,7 @@
     <li><a href="#layers">2D frameworks and layer stacking</a></li>
     <li><a href="#cif">Start from a crystal structure (CIF)</a></li>
     <li><a href="#images">Images for reports and slides</a></li>
+    <li><a href="#movies">Movies for lessons and talks</a></li>
     <li><a href="#print">Print and assemble</a></li>
     <li><a href="#teachers">For teachers: classroom activities</a></li>
     <li><a href="#help">Troubleshooting</a></li>
@@ -156,11 +157,12 @@
   <li><b>Parts to print (right):</b> every part you need, with buttons to download the 3D-print files, and a list of how many prints and magnets the model needs.</li>
 </ol>
 <h3>Simple and Advanced</h3>
-<p>Two tabs at the top choose how much of Reticublox you see:</p>
+<p>The top of the window has two sections: <span class="ui">Model builder</span>, where you design the model and its parts, and <span class="ui">🎬 Movies</span>, where you make movies of it (Part 12). In the Model builder, two tabs choose how much of Reticublox you see:</p>
 <ul>
   <li><span class="ui">Simple</span> shows the demo models, the step-by-step builder, the 3D view and the parts to print. It's all you need to design and print a model, and it's where Reticublox opens the first time.</li>
   <li><span class="ui">Advanced</span> adds everything else: building from a crystal structure (CIF), any net from the RCSR, saving and opening designs, editing blocks, styles and colors, the camera, saving images and the print and magnet settings.</li>
 </ul>
+<p>In either tab, the <span class="ui">Tutorial ▾</span> menu at the top right opens this written tutorial or the video.</p>
 <p>Your model stays the same when you switch tabs. In this tutorial, features that need the Advanced tab are marked <span class="advtag">Advanced tab</span>.</p>
 <figure><img src="img/02b-tabs.jpg" alt="The Simple and Advanced tabs at the top of the window, with the Simple tab selected" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 2.</b> The Simple tab.</figcaption></figure>
@@ -201,7 +203,7 @@
   <li><b>Move:</b> drag with the right mouse button (or two fingers on a touch screen).</li>
 </ul>
 <h3>One block, or the whole model</h3>
-<p>Click <span class="ui">Block</span>, or click any part in the <b>Parts to print</b> list, to see a single printable piece. Each arm ends in a flared tip with a pocket for a disc magnet. The bar above the view gives the part's size, its number of magnets and roughly how much plastic it uses. Click <span class="ui">Assembled model</span> to go back to the whole framework.</p>
+<p>Click <span class="ui">Block</span>, or click any part in the <b>Parts to print</b> list, to see a single printable piece. Each arm ends in a pocket for a disc magnet, shown in lime green so it is easy to see where every magnet goes. The bar above the view gives the part's size, its number of magnets and roughly how much plastic it uses. Click <span class="ui">Assembled model</span> to go back to the whole framework.</p>
 <figure><img src="img/06-block.jpg" alt="One Zn4O node block shown on its own, with six arms ending in magnet pockets" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 5.</b> One node block. Click a part in the list to see it.</figcaption></figure>
 <p><span class="advtag">Advanced tab</span> In the assembled model, <span class="ui">Exact parts</span> shows the real printed pieces. <span class="ui">Simple</span> shows a quick ball-and-stick sketch, which is faster on slower computers.</p>
@@ -338,11 +340,37 @@
   <figcaption><b>Figure 21.</b> Camera and image controls.</figcaption></figure>
 
 <!-- ================================================================== -->
-<h2 id="print"><span class="partlabel">Part 12</span>Print and assemble</h2>
+<h2 id="movies"><span class="partlabel">Part 12</span>Movies for lessons and talks</h2>
+<p>Click <span class="ui">🎬 Movies</span> at the top of the window (next to <span class="ui">Model builder</span>) to make a movie of the model on screen: turning, zooming in on details, or building itself up block by block. The model and the 3D view stay as they are; the left panel becomes the movie editor.</p>
+<ol class="steps">
+  <li>Set up the 3D view as you want the movie to start: drag to turn, scroll to zoom, and choose <span class="ui">Exact parts</span> or <span class="ui">Simple</span>, colors in <span class="ui">🎨 Style</span>, and the camera. Click <span class="ui">Start from the view on screen</span> to keep this view as the first frame.</li>
+  <li>Add steps. They play one after another, each starting where the last one left off:
+    <ul>
+      <li><b>Turn</b> round the vertical axis (360° is a full turn) and <b>Tilt</b> to look from higher or lower.</li>
+      <li><b>Zoom</b> in (a factor above 1) or out (below 1).</li>
+      <li><b>Fly to view</b>: set up the 3D view on a detail, such as a metal cluster or a pore, then click <span class="ui">+ Fly to view</span> (or <span class="ui">Use the view on screen</span>) to save it. The camera glides there.</li>
+      <li><b>Pause</b> holds still, for example while you explain something.</li>
+      <li><b>Build up</b> adds the blocks one at a time, from the middle outwards, each linker as soon as both its nodes are there. A movie with this step starts from an empty view, which shows how a framework grows from its building blocks.</li>
+    </ul>
+    Each step has its own time in seconds; ↑ and ↓ change the order. Or pick a <b>Ready-made movie</b>.</li>
+  <li>Press <span class="ui">▶ Preview</span> to watch it in the 3D view.</li>
+  <li>Choose the resolution and frame rate, and press <span class="ui">● Record movie</span>. It records the 3D view while the movie plays and then saves a video file: MP4 in the Mac app, Chrome, Edge and Safari, or WebM in Firefox. Keep the window in front while it records.</li>
+</ol>
+<figure><img src="img/22b-movies.jpg" alt="The Movies section: a list of movie steps on the left and the MOF-5 cage half built in the 3D view" loading="lazy" width="1600" height="900">
+  <figcaption><b>Figure 22.</b> Making a movie: MOF-5 building itself up.</figcaption></figure>
+<div class="box tip"><span class="label">Ideas for lessons</span>
+  <ul>
+    <li>Build up one MOF-5 cage, then turn it: students see the nodes and linkers come together into the cube.</li>
+    <li>Fly from the whole framework to one metal cluster, pause, and fly back out.</li>
+    <li>Record the same movie with the generic blocks and with the molecular model, to compare the net with the real chemistry.</li>
+    <li>For a 2D COF, turn on layer stacking first, then build up and tilt to show the layers.</li>
+  </ul></div>
+
+<h2 id="print"><span class="partlabel">Part 13</span>Print and assemble</h2>
 <h3>Before you print: magnets <span class="advtag">Advanced tab</span></h3>
 <p>Measure your magnets with calipers. In the <span class="ui">Advanced</span> tab, open <b>Print &amp; magnet settings</b> at the bottom of the right panel, enter the magnet size and press <span class="ui">Apply to all parts</span>. The default is a 6 × 3 mm disc magnet (N52 grade works well), with 0.15 mm clearance for a press fit.</p>
 <figure><img src="img/24-settings.jpg" alt="The Print and magnet settings panel" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 22.</b> Print and magnet settings.</figcaption></figure>
+  <figcaption><b>Figure 23.</b> Print and magnet settings.</figcaption></figure>
 <h3>Download the files</h3>
 <ul>
   <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.txt</code>. Each file name includes its magnet polarity.</li>
@@ -350,7 +378,7 @@
   <li><span class="ui">3MF</span> appears next to molecular models. It is a multicolor print, one part per element color, for PrusaSlicer, Bambu Studio or OrcaSlicer.</li>
 </ul>
 <figure><img src="img/25-download.jpg" alt="The Download all button and the STL and 3MF buttons in the parts list" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 23.</b> Downloading parts.</figcaption></figure>
+  <figcaption><b>Figure 24.</b> Downloading parts.</figcaption></figure>
 <h3>Printing tips</h3>
 <ul>
   <li>PLA works well. Print the number of each part given in the print list.</li>
@@ -366,7 +394,7 @@
   <li>Stacking posts: the top magnet is N out and the bottom magnet is S out.</li>
 </ul>
 <figure><img src="img/26-polarity.jpg" alt="The N out and S out labels on the parts in the parts list" loading="lazy" width="1600" height="900">
-  <figcaption><b>Figure 24.</b> The pole that faces out is shown on every part.</figcaption></figure>
+  <figcaption><b>Figure 25.</b> The pole that faces out is shown on every part.</figcaption></figure>
 <div class="box tip">
   <span class="label">A quick way to get the poles right</span>
   <ol>
@@ -380,7 +408,7 @@
 <p>Follow the assembled model on screen; turn it to see how each block sits. Build small rings first (squares, hexagons), then join the rings. The README has <a href="https://github.com/ronsmaldone/reticublox#how-to-assemble-each-demo">step-by-step instructions for each demo</a>.</p>
 
 <!-- ================================================================== -->
-<h2 id="teachers"><span class="partlabel">Part 13</span>For teachers: classroom activities</h2>
+<h2 id="teachers"><span class="partlabel">Part 14</span>For teachers: classroom activities</h2>
 <p>These activities suit upper secondary chemistry and undergraduate courses in inorganic, materials or solid-state chemistry. Each can be done with the app alone, or with a set of printed models. Printing takes time, so print the demo sets before the lesson, or ask students to print them as a project.</p>
 <div class="box teach">
   <span class="label">Planning prints for a class</span>
@@ -530,7 +558,7 @@
 </div>
 
 <!-- ================================================================== -->
-<h2 id="help"><span class="partlabel">Part 14</span>Troubleshooting</h2>
+<h2 id="help"><span class="partlabel">Part 15</span>Troubleshooting</h2>
 <dl class="gloss">
   <dt>I can't find a button shown in this tutorial</dt>
   <dd>It's probably in the <span class="ui">Advanced</span> tab at the top of the window.</dd>
@@ -549,7 +577,7 @@
 </dl>
 
 <!-- ================================================================== -->
-<h2 id="glossary"><span class="partlabel">Part 15</span>Glossary</h2>
+<h2 id="glossary"><span class="partlabel">Part 16</span>Glossary</h2>
 <dl class="gloss">
   <dt>MOF (metal–organic framework)</dt><dd>A porous crystal of metal ions or clusters joined by organic linker molecules through coordination bonds.</dd>
   <dt>COF (covalent organic framework)</dt><dd>A porous crystal made only of light elements (C, H, N, O, B…) joined by covalent bonds.</dd>

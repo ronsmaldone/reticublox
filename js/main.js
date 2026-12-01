@@ -15,8 +15,9 @@ import {
 import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
 import { encodeImage, trimImage } from './imageExport.js';
 import { parseRcsr, rcsrNet } from './rcsr.js';
-import { Viewer, FINISHES } from './viewer.js';
+import { Viewer, FINISHES, POCKET_COLOR } from './viewer.js';
 import { alignDirs } from './rot.js';
+import { STEP_TYPES, movieLength, play as playMovie, record as recordMovie, recordFormat } from './movie.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -49,6 +50,8 @@ const state = {
   asm: store.get('asm', null),
   wiz: { ...freshWiz(), ...store.get('wiz', {}) },
   built: false,
+  section: store.get('section', 'builder'), // 'builder' (Simple / Advanced) | 'movies'
+  movie: store.get('movie', null) || { start: null, steps: [{ type: 'turn', angle: 360, dur: 8 }], scale: 1, fps: 30, grid: true },
   ui: store.get('ui', 'simple'), // interface tab: 'simple' (step-by-step builder, view, parts) | 'advanced' (everything)
   builder: store.get('builder', 'scratch'), // 'scratch' (steps 1–4) | 'cif' (from a crystal structure)
   cif: store.get('cif', null),               // { name, fw, scale, sel }
@@ -65,7 +68,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('section', state.section); store.set('movie', state.movie); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -535,6 +538,7 @@ function editor(key, r) {
 }
 
 function renderWizard() {
+  if (state.section === 'movies') { $('#wizard').innerHTML = moviePanel(); return; }
   if (W.step > 1 && !reachable(W.step)) W.step = [4, 3, 2, 1].find(reachable);
   if (state.builder === 'cif') { $('#wizard').innerHTML = builderSwitch() + renderCif(); return; }
   $('#wizard').innerHTML = builderSwitch() + `<div class="wtitle">Build a framework model</div>` + step1() + step2() + step3() + step4();
@@ -1377,8 +1381,10 @@ function showBlock(spec, key) {
   try {
     const m = meshFor(spec, key);
     const bodies = spec.model && state.style.byElement ? colorBodiesFor(spec, key) : null;
-    if (bodies) viewer.showMeshes(bodies.map(b => ({ positions: b.positions, color: hexNum(b.color) })), { finish: state.style.finish, keepView });
-    else viewer.showMesh(m.positions, hexNum(colorOf(colorKeyFor(spec, key))), { finish: state.style.finish, keepView });
+    // the inside of every magnet pocket in a colour of its own, so it is easy to see where the magnets go
+    const list = bodies ? bodies.map(b => ({ positions: b.rest, color: hexNum(b.color) })) : [{ positions: m.rest, color: hexNum(colorOf(colorKeyFor(spec, key))) }];
+    list.push({ positions: bodies ? joinPositions(bodies.map(b => b.pocket)) : m.pocket, color: POCKET_COLOR });
+    viewer.showMeshes(list, { finish: state.style.finish, keepView });
     const b = m.bbox; const sz = [0, 1, 2].map(i => b.max[i] - b.min[i]);
     $('#viewInfo').textContent = `${spec.name} — ${fmt(sz[0], 0)} × ${fmt(sz[1], 0)} × ${fmt(sz[2], 0)} mm · ${spec.arms.length + (spec.stack?.posts.length || 0)} magnets · ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`;
     setWarnings([...(spec.notes || []), ...checkSpec(spec, state.P)]);
@@ -1467,13 +1473,15 @@ const elColorOf = key => state.style.elementColors[key] || (key === 'fittings' ?
 const bodyName = b => b.keys.map(k => (k === 'fittings' ? 'magnet fittings' : k)).join(', ');
 const colorBodyCache = new Map();
 /** A molecular-model block split into one body per print colour: [{ color, keys, positions, mesh }]. */
+const joinPositions = arrs => { const out = new Float32Array(arrs.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out; };
 function colorBodiesFor(spec, key, inPlace = false) {
   if (!spec.model) return null;
   const els = [...new Set(spec.model.atoms.map(a => a.el)), 'fittings'];
   const ck = `${key}|${inPlace}|${JSON.stringify(state.P)}|${els.map(elColorOf).join()}`;
   if (key && colorBodyCache.has(ck)) return colorBodyCache.get(ck);
   const out = buildColorBodies(spec, state.P, elColorOf, { inPlace }).map(b => {
-    const r = { color: b.color, keys: b.keys, positions: solidToMesh(b.solid).positions, mesh: b.solid.getMesh() };
+    const sm = solidToMesh(b.solid);
+    const r = { color: b.color, keys: b.keys, positions: sm.positions, rest: sm.rest, pocket: sm.pocket, mesh: b.solid.getMesh() };
     b.solid.delete();
     return r;
   });
@@ -1591,7 +1599,7 @@ $('#bom').addEventListener('click', async e => {
 const modelLook = spec => spec.model ? {
   atoms: spec.model.atoms.map(a => ({ p: a.p, r: atomRadius(a.el, state.P) })),
   bonds: spec.model.bonds,
-  arms: spec.arms.map((a, k) => ({ dir: a.netDir || a.dir, bond: !!a.bond, from: [].concat(spec.model.fittings[k]).map(i => spec.model.atoms[i].p), tip: armTip(a) })),
+  arms: spec.arms.map((a, k) => ({ dir: a.netDir || a.dir, bdir: a.dir, bond: !!a.bond, from: [].concat(spec.model.fittings[k]).map(i => spec.model.atoms[i].p), tip: armTip(a) })),
 } : null;
 /** Centre → magnet face distance of an arm (arms of crystal pieces start at their atom, not the centre). */
 const reach = a => v3.len(armTip(a));
@@ -1613,8 +1621,8 @@ function showAssembly() {
   const lp = part(a.linker);
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
   const exactLook = p => state.asmLook === 'exact' ? {
-    mesh: meshFor(p.spec, 'part' + p.id, true).positions, dirs: p.spec.arms.map(x => x.netDir || x.dir),
-    bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.positions, color: hexNum(b.color) })) : null,
+    mesh: meshFor(p.spec, 'part' + p.id, true).rest, pocket: meshFor(p.spec, 'part' + p.id, true).pocket, dirs: p.spec.arms.map(x => x.netDir || x.dir),
+    bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.rest, color: hexNum(b.color) })) : null,
   } : {};
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
   // stacked layers: each site's print variant, turned in the plane by the site's turn
@@ -1861,7 +1869,7 @@ function atomSection() {
     <label class="crow"><input type="checkbox" data-sa="byel" ${state.style.byElement ? 'checked' : ''}><span>Color atoms by element</span></label>
     ${keys.map(k => `<label class="crow"><input type="color" data-el="${k}" value="${elColorOf(k)}"><span>${k === 'fittings' ? 'Magnet fittings' : k}</span></label>`).join('')}
     ${Object.keys(state.style.elementColors).length ? '<button class="ghost small" data-sa="resetel">Reset element colors</button>' : ''}
-    <p class="hint">${n} filament color${n === 1 ? '' : 's'}. <b>3MF</b> in the parts list gives a multicolor print: one part per color, for PrusaSlicer, Bambu Studio or OrcaSlicer. Give elements the same color to print them with one filament.</p>`;
+    <p class="hint">${n} filament color${n === 1 ? '' : 's'}. <b>3MF</b> in the parts list gives a multicolor print: one part per color, for PrusaSlicer, Bambu Studio or OrcaSlicer. Give elements the same color to print them with one filament. <span style="color:#6aa616">Lime green</span> only marks the magnet pockets on screen; it is not one of the print colors.</p>`;
 }
 function restyleShape(key, v) {
   const s = slot(key), g = s.generic;
@@ -1934,15 +1942,140 @@ $('#viewMode').addEventListener('click', e => {
   renderParts(); refreshView();
 });
 
+// ---------------- Movies: steps played on the 3D view, previewed or recorded ----------------
+let movieStop = null, movieNow = -1, movieBusy = '';
+const M = () => state.movie;
+function stopMovie() { if (movieStop) { const f = movieStop; movieStop = null; f(); } }
+function moviePanel() {
+  const m = M(), L = movieLength(m), fmt = recordFormat();
+  const num = (i, k, v, label, unit, attrs = '') => `<label>${label}${unit ? ` <span class="unit">${unit}</span>` : ''}<input type="number" data-mvf="${i}.${k}" value="${v}" ${attrs}></label>`;
+  const step = (s, i) => {
+    const T = STEP_TYPES[s.type];
+    const fields = s.type === 'turn' ? num(i, 'angle', s.angle, 'Angle', '°', 'step="15"')
+      : s.type === 'tilt' ? num(i, 'angle', s.angle, 'Angle', '°', 'step="5"')
+      : s.type === 'zoom' ? num(i, 'factor', s.factor, 'Zoom', '×', 'step="0.25" min="0.1"')
+      : s.type === 'fly' ? `<label>View<span class="hint" style="display:block;margin:4px 0">${s.view ? 'Saved.' : 'Not set yet.'} Set up the 3D view, then:</span><button class="ghost small" data-mv="setview" data-i="${i}">Use the view on screen</button></label>`
+      : '';
+    return `<div class="mvstep ${movieNow === i ? 'now' : ''}" title="${T.help}"><header><span class="num">${i + 1}</span>${T.label}<span class="sp"></span>
+      <button class="ghost" data-mv="up" data-i="${i}" title="Earlier" ${i ? '' : 'disabled'}>↑</button><button class="ghost" data-mv="down" data-i="${i}" title="Later" ${i < m.steps.length - 1 ? '' : 'disabled'}>↓</button><button class="ghost" data-mv="del" data-i="${i}" title="Remove">✕</button></header>
+      <div class="grid2">${fields}${num(i, 'dur', s.dur, 'Time', 's', 'step="0.5" min="0.1"')}</div></div>`;
+  };
+  const busy = !!movieStop;
+  return `<div class="wtitle">Make a movie</div>
+    <p class="hint">Plays the model in the 3D view: turn it, tilt it, zoom in, fly to views you choose, and build it up block by block. Set up the 3D view as you like (drag to turn, scroll to zoom, Exact parts or Simple, colors in Style), add steps, preview, then record a video.</p>
+    ${state.asm ? '' : `<div class="simplecif">There's no model yet. Build one, or load a demo, in the Model builder.<br><button class="ghost small" data-mv="builder">← Model builder</button></div>`}
+    <div class="lbl">Start</div>
+    <div class="row"><button class="ghost small" data-mv="start">Start from the view on screen</button>${m.start ? '<button class="ghost small" data-mv="unstart" title="Start from whatever view is on screen when the movie plays">✕ Clear</button>' : ''}</div>
+    <p class="hint">${m.start ? 'The movie starts from a saved view.' : 'The movie starts from whatever view is on screen.'}</p>
+    <div class="lbl">Steps</div>
+    ${m.steps.length ? m.steps.map(step).join('') : '<p class="hint">No steps yet: add some below, or pick a ready-made movie.</p>'}
+    <div class="mvadd">${Object.entries(STEP_TYPES).map(([k, t]) => `<button class="ghost" data-mv="add" data-t="${k}" title="${t.help}">+ ${t.label}</button>`).join('')}</div>
+    <label>Ready-made movie<select data-mvf="preset"><option value="">Choose…</option>
+      <option value="turntable">Turntable: one full turn</option>
+      <option value="build">Build it up, then turn</option>
+      <option value="zoom">Zoom in, look around, zoom out</option>
+      <option value="tour">Tilt, turn and come back</option>
+      <option value="clear">Clear all steps</option></select></label>
+    <div class="mvplay"><button data-mv="${busy && movieBusy === 'play' ? 'stop' : 'play'}" ${(busy && movieBusy !== 'play') || !state.asm || !m.steps.length ? 'disabled' : ''}>${busy && movieBusy === 'play' ? '■ Stop' : '▶ Preview'}</button>
+      <span class="bar"><i id="mvBar"></i></span><span class="hint" id="mvTime">${L.toFixed(1)} s</span></div>
+    <div class="mvrec"><div class="lbl">Record a video</div>
+      <div class="grid2">
+        <label>Resolution<select data-mvf="scale">${[[1, 'Screen size'], [2, '2× (sharper)'], [3, '3×']].map(([v, l]) => `<option value="${v}" ${+m.scale === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Frames per second<select data-mvf="fps">${[24, 30, 60].map(v => `<option value="${v}" ${+m.fps === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      </div>
+      <label class="crow"><input type="checkbox" data-mvf="grid" ${m.grid !== false ? 'checked' : ''}><span>Show the floor grid</span></label>
+      <button class="primary" data-mv="${busy && movieBusy === 'rec' ? 'stop' : 'record'}" ${(busy && movieBusy !== 'rec') || !state.asm || !m.steps.length || !fmt ? 'disabled' : ''}>${busy && movieBusy === 'rec' ? '■ Stop recording' : `● Record movie (${fmt ? fmt.ext.toUpperCase() : 'not supported here'})`}</button>
+      <p class="hint">${fmt ? `Records the 3D view in real time while the movie plays (${L.toFixed(0)} s), then saves a .${fmt.ext} file.${fmt.ext === 'webm' ? ' WebM plays in browsers and VLC; for PowerPoint or Keynote, convert it to MP4.' : ''} Keep this window in front while it records.` : 'This browser cannot record video; use the Mac app, Chrome, Edge or Safari.'}</p>
+    </div>`;
+}
+const MOVIE_PRESETS = {
+  turntable: () => [{ type: 'turn', angle: 360, dur: 10 }],
+  build: () => [{ type: 'build', dur: 10 }, { type: 'pause', dur: 1 }, { type: 'turn', angle: 360, dur: 8 }],
+  zoom: () => [{ type: 'zoom', factor: 2.5, dur: 3 }, { type: 'turn', angle: 90, dur: 4 }, { type: 'pause', dur: 1 }, { type: 'turn', angle: -90, dur: 4 }, { type: 'zoom', factor: 0.4, dur: 3 }],
+  tour: () => [{ type: 'tilt', angle: 35, dur: 3 }, { type: 'turn', angle: 180, dur: 6 }, { type: 'tilt', angle: -60, dur: 4 }, { type: 'turn', angle: 180, dur: 6 }, { type: 'tilt', angle: 25, dur: 3 }],
+};
+function movieTick(t, L) {
+  const bar = $('#mvBar'), tm = $('#mvTime');
+  if (bar) bar.style.width = `${(100 * t / (L || 1)).toFixed(1)}%`;
+  if (tm) tm.textContent = `${t.toFixed(1)} / ${L.toFixed(1)} s`;
+  // highlight the step being played
+  let acc = 0, now = -1;
+  M().steps.forEach((s, i) => { if (now < 0 && t < acc + (+s.dur || 0)) now = i; acc += +s.dur || 0; });
+  if (now !== movieNow) { movieNow = now; $$('.mvstep').forEach((el, i) => el.classList.toggle('now', i === now)); }
+}
+function movieDone() { movieStop = null; movieBusy = ''; movieNow = -1; renderWizard(); }
+$('#wizard').addEventListener('click', e => {
+  const b = e.target.closest('[data-mv]'); if (!b || state.section !== 'movies') return;
+  const m = M(), i = +b.dataset.i;
+  switch (b.dataset.mv) {
+    case 'builder': state.section = 'builder'; save(); applyUi(); renderWizard(); refreshView(); return;
+    case 'start': m.start = viewer.getView(); break;
+    case 'unstart': m.start = null; break;
+    case 'add': { const t = b.dataset.t; m.steps.push({ type: t, ...STEP_TYPES[t].defaults, ...(t === 'fly' ? { view: viewer.getView() } : {}) }); break; }
+    case 'setview': m.steps[i].view = viewer.getView(); break;
+    case 'del': m.steps.splice(i, 1); break;
+    case 'up': if (i > 0) [m.steps[i - 1], m.steps[i]] = [m.steps[i], m.steps[i - 1]]; break;
+    case 'down': if (i < m.steps.length - 1) [m.steps[i + 1], m.steps[i]] = [m.steps[i], m.steps[i + 1]]; break;
+    case 'play':
+      if (state.view !== 'assembly') { state.view = 'assembly'; refreshView(); }
+      movieBusy = 'play';
+      movieStop = playMovie(viewer, m, { onTick: movieTick, onEnd: movieDone });
+      break;
+    case 'stop': stopMovie(); return;
+    case 'record': {
+      if (state.view !== 'assembly') { state.view = 'assembly'; refreshView(); }
+      movieBusy = 'rec';
+      const name = `${safeName((state.builder === 'cif' && state.cif?.name) || (W.net ? `${W.net} model` : 'reticublox'))}-movie`;
+      const job = recordMovie(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, onTick: movieTick });
+      movieStop = () => job.stop(); // stopping early keeps the video so far
+      status('Recording…');
+      job.then(({ blob, ext }) => { downloadBlob(blob, `${name}.${ext}`); status('Ready'); })
+        .catch(err => { status('Ready'); setWarnings([`Recording failed: ${err.message}`]); })
+        .finally(movieDone);
+      break;
+    }
+    default: return;
+  }
+  save(); renderWizard();
+});
+$('#wizard').addEventListener('change', e => {
+  const el = e.target, f = el.dataset?.mvf; if (!f || state.section !== 'movies') return;
+  const m = M();
+  if (f === 'preset') { if (el.value) m.steps = el.value === 'clear' ? [] : MOVIE_PRESETS[el.value](); }
+  else if (f === 'scale' || f === 'fps') m[f] = +el.value;
+  else if (f === 'grid') m.grid = el.checked;
+  else { const [i, k] = f.split('.'); if (m.steps[+i]) m.steps[+i][k] = +el.value; }
+  save(); renderWizard();
+});
+
+// ---------------- Tutorial menu (written or video), in both tabs ----------------
+{
+  const menu = $('#helpMenu'), btn = menu.querySelector('button'), drop = menu.querySelector('.helpdrop');
+  const show = on => { drop.hidden = !on; btn.setAttribute('aria-expanded', on); };
+  btn.addEventListener('click', e => { e.stopPropagation(); show(drop.hidden); });
+  drop.addEventListener('click', () => show(false));
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) show(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+}
+
 // ---------------- Simple / Advanced interface ----------------
 // Simple keeps the step-by-step builder, demos, the 3D view and the parts to print; everything marked
 // .adv (crystal structures, RCSR nets, packages, editing, style, camera, images, print settings) is hidden.
 function applyUi() {
-  const simple = state.ui !== 'advanced';
+  const movies = state.section === 'movies', simple = state.ui !== 'advanced' && !movies;
+  document.body.classList.toggle('movies', movies);
+  $$('#section button').forEach(b => { const on = b.dataset.s === state.section; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  if (movies) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; if (state.asm) state.view = 'assembly'; }
   document.body.classList.toggle('simple', simple);
   $$('#uiMode button').forEach(b => { const on = b.dataset.u === (simple ? 'simple' : 'advanced'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (simple) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; $('#stylePanel').hidden = true; }
 }
+$('#section').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.s === state.section) return;
+  stopMovie();
+  state.section = b.dataset.s; save(); applyUi();
+  renderWizard(); if (viewer) { keepView = true; try { refreshView(); } finally { keepView = false; } }
+});
 $('#uiMode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.u === state.ui) return;
   state.ui = b.dataset.u; save(); applyUi();
@@ -1974,5 +2107,5 @@ $('#uiMode').addEventListener('click', e => {
     console.error(e);
     status('Chemistry toolkit failed to load — generic blocks still work');
   }
-  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage };
+  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage, viewer };
 })();

@@ -25,7 +25,7 @@ for s in SCENES:
     total = lead + d + 0.9
     frames = os.path.join(HERE, 'shots', s['id'] + '-frames')
     scenes.append({'id': s['id'], 'caption': s['caption'], 'image': os.path.join(HERE, 'shots', s['id'] + '.png'),
-                   'frames': frames if os.path.isdir(frames) else None, 'audio': wav, 'start': t, 'audioStart': t + lead, 'duration': total,
+                   'frames': frames if os.path.isdir(frames) else None, 'hold': bool(s.get('clip')), 'audio': wav, 'start': t, 'audioStart': t + lead, 'duration': total,
                    'title': s['id'] in ('01-welcome', '27-end')})
     # captions: split narration into sentences, timed in proportion to length
     sents = re.findall(r'[^.!?]+[.!?]?', s['say']); sents = [x.strip() for x in sents if x.strip()]

@@ -5,6 +5,8 @@ import { v3 } from './nets.js';
 import { alignDirs, apply } from './rot.js';
 
 /** Surface finishes for the preview (and saved images): three.js roughness / metalness. */
+/** Display colour of the inside of the magnet pockets (lime: stands out on any block colour). */
+export const POCKET_COLOR = 0x8ce01e;
 export const FINISHES = {
   matte: { label: 'Matte', roughness: 0.85, metalness: 0 },
   satin: { label: 'Satin', roughness: 0.5, metalness: 0.05 },
@@ -17,6 +19,7 @@ export class Viewer {
   constructor(host) {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.localClippingEnabled = true; // atoms cut flat at a magnet face in the sketch view
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
@@ -41,7 +44,8 @@ export class Viewer {
     this.setTheme();
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
-    const loop = () => { this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
+    this.beforeRender = null; // (time ms) → …  a movie moving the camera or building the model
+    const loop = t => { if (this.beforeRender) this.beforeRender(t); else this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
     loop();
   }
 
@@ -147,6 +151,7 @@ export class Viewer {
 
   clear() {
     this.pickCentres = [];
+    this.blocks = []; this.buildSeq = null;
     this.content.traverse(o => { o.geometry?.dispose(); });
     this.content.clear();
     this.ghosts.clear();
@@ -176,6 +181,65 @@ export class Viewer {
     }
     this.camera.near = r / 100; this.camera.far = r * 50;
     this.camera.updateProjectionMatrix();
+  }
+
+  // ---------------- for movies ----------------
+  /** The camera as plain numbers: where it is, what it looks at, the orthographic zoom. */
+  getView() {
+    const c = this.camera, t = this.controls.target;
+    return { pos: [c.position.x, c.position.y, c.position.z], target: [t.x, t.y, t.z], zoom: this.ortho.zoom };
+  }
+  setView(v) {
+    this.camera.position.set(...v.pos);
+    this.controls.target.set(...v.target);
+    if (this.camera === this.ortho) { this.ortho.zoom = v.zoom ?? 1; this.ortho.updateProjectionMatrix(); }
+    this.camera.lookAt(this.controls.target);
+  }
+  /**
+   * Build the assembled model up to `t` blocks (fractions pop a block in, growing from its centre);
+   * null shows everything. Order: layer by layer, each from the block nearest its middle outwards, every
+   * linker as soon as both its nodes are there (linker-free nets: nodes only).
+   */
+  setBuild(t) {
+    const blocks = this.blocks || [];
+    if (t == null) { for (const g of blocks) { g.visible = true; g.scale.setScalar(1); g.position.set(0, 0, 0); } return; }
+    const seq = (this.buildSeq ??= this.buildOrder());
+    seq.forEach((g, i) => {
+      const f = Math.max(0, Math.min(1, t - i)), s = f * f * (3 - 2 * f);
+      g.visible = s > 0.001;
+      if (!g.visible) return;
+      const c = g.userData.block.centre;
+      g.scale.setScalar(s); g.position.set(c[0] * (1 - s), c[1] * (1 - s), c[2] * (1 - s));
+    });
+  }
+  get buildCount() { return (this.buildSeq ??= this.buildOrder()).length; }
+  buildOrder() {
+    const blocks = this.blocks || [], out = [];
+    const layers = [...new Set(blocks.map(g => g.userData.block.layer))].sort((a, b) => a - b);
+    for (const k of layers) {
+      const nodes = blocks.filter(g => g.userData.block.layer === k && g.userData.block.kind === 'node');
+      const links = blocks.filter(g => g.userData.block.layer === k && g.userData.block.kind === 'edge');
+      if (!nodes.length) { out.push(...links); continue; }
+      const byVi = new Map(nodes.map(g => [g.userData.block.vi, g]));
+      const adj = new Map(nodes.map(g => [g.userData.block.vi, []]));
+      for (const [a, b] of this.buildEdges || []) if (adj.has(a) && adj.has(b)) { adj.get(a).push(b); adj.get(b).push(a); }
+      const mid = nodes.reduce((s, g) => s.map((x, i) => x + g.userData.block.centre[i] / nodes.length), [0, 0, 0]);
+      const dist = g => Math.hypot(...g.userData.block.centre.map((x, i) => x - mid[i]));
+      const shown = new Set(), usedLink = new Set();
+      const show = vi => {
+        shown.add(vi); out.push(byVi.get(vi));
+        for (const l of links) if (!usedLink.has(l) && l.userData.block.ends.includes(vi) && l.userData.block.ends.every(e => shown.has(e))) { usedLink.add(l); out.push(l); }
+      };
+      // breadth first from the middle; pieces not joined to it (rare) follow, nearest first
+      const rest = [...nodes].sort((a, b) => dist(a) - dist(b)).map(g => g.userData.block.vi);
+      for (const start of rest) {
+        if (shown.has(start)) continue;
+        const q = [start]; show(start);
+        for (let i = 0; i < q.length; i++) for (const w of adj.get(q[i]).sort((a, b) => dist(byVi.get(a)) - dist(byVi.get(b)))) if (!shown.has(w)) { show(w); q.push(w); }
+      }
+      out.push(...links.filter(l => !usedLink.has(l)));
+    }
+    return out;
   }
 
   /** Show the exact printable mesh (flat triangle array, mm). */
@@ -208,10 +272,29 @@ export class Viewer {
     const mats = {};
     const mat = c => (mats[c] ??= material(c, look.finish));
     let tag = null; // the block being drawn (for picking while editing)
-    const put = mesh => { mesh.userData.pick = tag; this.content.add(mesh); };
+    // every printed block (a node, or a linker) is a group of its own, so a movie can build the model up
+    let blockGroup = null;
+    const startBlock = (centre, info) => {
+      blockGroup = new THREE.Group(); blockGroup.userData.block = { centre, ...info };
+      this.content.add(blockGroup); this.blocks.push(blockGroup);
+    };
+    const put = mesh => { mesh.userData.pick = tag; (blockGroup || this.content).add(mesh); };
+    this.buildEdges = patch.edges.map(e => [e[2], e[3]]);
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, seg, 1, true); // along y
     const sphere = new THREE.SphereGeometry(1, seg, seg / 2);
     const cone = new THREE.CylinderGeometry(1, P.rodRadius / P.flareR, 1, seg, 1, false); // top r=1 (flare), bottom r=rod/flare
+    const disc = new THREE.CylinderGeometry(1, 1, 1, seg, 1, false);
+    const pocketR = (P.magnetDiameter ?? 6) / 2 + (P.clearance ?? 0.15);
+    // where a magnet goes: a lime disc the size of the pocket, just proud of the magnet face at `tip`
+    const pocketDisc = (tip, dir) => place(disc, mat(POCKET_COLOR), v3.sub(tip, v3.mul(dir, 0.6)), dir, 0.7, pocketR);
+    // an atom sphere cut flat at a magnet face (the face at `tip`, facing `dir` away from the atom)
+    const clipped = new Map();
+    const ballCut = (m, at, r, tip, dir) => {
+      const n = new THREE.Vector3(...dir).negate(), plane = new THREE.Plane(n, -n.dot(new THREE.Vector3(...tip)));
+      const cm = m.clone(); cm.clippingPlanes = [plane]; cm.clipShadows = true; cm.side = THREE.DoubleSide;
+      clipped.set(cm, true);
+      ball(cm, at, r);
+    };
     const Y = new THREE.Vector3(0, 1, 0);
     const place = (geom, m, from, dir, len, rScale) => {
       const mesh = new THREE.Mesh(geom, m);
@@ -229,12 +312,22 @@ export class Viewer {
       const fStart = v3.add(origin, v3.mul(dir, straight));
       place(cone, m, fStart, dir, L - straight, P.flareR);
       for (const t of bulges) ball(m, v3.add(origin, v3.mul(dir, t)), P.bulgeRadius);
+      pocketDisc(v3.add(origin, v3.mul(dir, L)), dir);
     };
     // molecular model posed at `origin` by rotation R: atoms, bonds, and fittings out to the arm tips
     const drawModel = (m, model, origin, R) => {
       const at = p => v3.add(origin, apply(R, p));
       const A = model.atoms.map(a => at(a.p));
-      model.atoms.forEach((a, k) => ball(m, A[k], Math.max(a.r, P.rodRadius)));
+      // an atom of a bond joint whose sphere reaches past the magnet face is cut flat there, as in the print
+      const cutAt = new Map();
+      for (const arm of model.arms) if (arm.bond) for (const from of arm.from) {
+        const k = model.atoms.findIndex(a => a.p === from || v3.len(v3.sub(a.p, from)) < 1e-6);
+        if (k >= 0) cutAt.set(k, { tip: at(arm.tip), dir: apply(R, arm.bdir || arm.dir) });
+      }
+      model.atoms.forEach((a, k) => {
+        const r = Math.max(a.r, P.rodRadius), c = cutAt.get(k);
+        if (c && v3.dot(v3.sub(c.tip, A[k]), c.dir) < r) ballCut(m, A[k], r, c.tip, c.dir); else ball(m, A[k], r);
+      });
       for (const [i, j] of model.bonds) {
         const d = v3.sub(A[j], A[i]);
         place(unitCyl, m, A[i], v3.norm(d), v3.len(d), P.rodRadius);
@@ -242,7 +335,7 @@ export class Viewer {
       for (const arm of model.arms) {
         const d = apply(R, arm.dir), tip = at(arm.tip);
         // bond joint: the cut bond from its atom to the magnet face in the middle
-        if (arm.bond) { for (const from of arm.from) { const f = at(from), r = v3.sub(tip, f); place(unitCyl, m, f, v3.norm(r), v3.len(r), P.rodRadius); } continue; }
+        if (arm.bond) { for (const from of arm.from) { const f = at(from), r = v3.sub(tip, f); place(unitCyl, m, f, v3.norm(r), v3.len(r), P.rodRadius); } pocketDisc(tip, apply(R, arm.bdir || arm.dir)); continue; }
         const F = v3.sub(tip, v3.mul(d, P.flareLength));
         for (const from of arm.from) { // several when one carboxylate bridges two metals
           const f = at(from), r = v3.sub(F, f);
@@ -250,6 +343,7 @@ export class Viewer {
         }
         ball(m, F, P.rodRadius);
         place(cone, m, F, d, P.flareLength, P.flareR);
+        pocketDisc(tip, d);
       }
     };
     // lens: the arm lengths a site needs, when a node's arms differ in length (they must land on the right edges)
@@ -285,21 +379,30 @@ export class Viewer {
       const r = v3.sub(F, pos);
       if (v3.len(r) > 0.2) place(unitCyl, m, pos, v3.norm(r), v3.len(r), P.rodRadius);
       ball(m, F, P.rodRadius); place(cone, m, F, [0, 0, sg], P.flareLength, P.flareR);
+      pocketDisc(face, [0, 0, sg]);
     };
     for (const L of layers) {
     for (const v of patch.verts) {
       const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.add(v3.mul(v.pos, E), L.off);
+      startBlock(pos, { kind: 'node', layer: L.k, vi: patch.verts.indexOf(v) });
       const turn = look.siteRot?.node(v) || look.stack?.nodeRot?.(v);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
-      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })), lens: nl.lens }, v.dirs, v.armLens); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); continue; } }
+      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })), lens: nl.lens }, v.dirs, v.armLens); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); if (nl.pocket?.length) exact(nl.pocket, mat(POCKET_COLOR), pos, Rx); continue; } }
       if (nl.stacked) { post(m, pos, L, true); post(m, pos, L, false); }
       const R = nl.model && (turn || pose({ ...nl.model, lens: nl.lens }, v.dirs, v.armLens));
       if (R) { drawModel(m, nl.model, pos, R); continue; }
-      if (nl.sphere) { ball(m, pos, nl.sphere); continue; } // sphere node: one ball (facets too small to matter here)
+      if (nl.sphere) { // sphere node: one ball, flat at each magnet facet
+        const tips = v.dirs.map((d, k) => [v3.add(pos, v3.mul(d, v.armLens?.[k] ?? nl.arm)), d]);
+        const cm = m.clone(); cm.side = THREE.DoubleSide;
+        cm.clippingPlanes = tips.map(([t, d]) => { const n = new THREE.Vector3(...d).negate(); return new THREE.Plane(n, -n.dot(new THREE.Vector3(...t))); });
+        ball(cm, pos, nl.sphere);
+        for (const [t, d] of tips) pocketDisc(t, d);
+        continue;
+      }
       ball(m, pos, Math.max(nl.hub, P.rodRadius));
       v.dirs.forEach((d, k) => armMesh(m, pos, d, v.armLens?.[k] ?? nl.arm, nl.bulges));
     }
@@ -309,15 +412,16 @@ export class Viewer {
         tag = look.edit && L.k === 0 ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
         if (tag) this.pickCentres.push({ pick: tag, pos: v3.mul(v3.add(p, q), E / 2) });
         const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
+        startBlock(v3.mul(v3.add(a, b), 0.5), { kind: 'edge', layer: L.k, ends: this.buildEdges[n] });
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
         const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
         if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
         const half = lk.len / 2;
-        if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); continue; } }
+        if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); if (lk.pocket?.length) exact(lk.pocket, mat(POCKET_COLOR), mid, Rx); continue; } }
         const R = lk.model && (lturn || pose(lk.model, [d, v3.mul(d, -1)]));
         if (R) { drawModel(m, lk.model, mid, R); continue; }
-        if (lk.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, lk.rod); continue; } // straight rod
+        if (lk.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, lk.rod); pocketDisc(v3.add(mid, v3.mul(d, half)), d); pocketDisc(v3.sub(mid, v3.mul(d, half)), v3.mul(d, -1)); continue; } // straight rod
         if (lk.hub) ball(m, mid, lk.hub);
         else ball(m, mid, P.rodRadius);
         armMesh(m, mid, d, half, lk.bulges);
@@ -325,7 +429,7 @@ export class Viewer {
       }
     }
     }
-    tag = null;
+    tag = null; blockGroup = null;
     // while editing: faint markers where a node can be added (with the links it brings) or a removed linker put back
     if (look.edit) {
       const gm = new THREE.MeshStandardMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.6 });

@@ -4,10 +4,17 @@ Design 3D-printable **node** and **linker** blocks that snap together with magne
 covalent organic frameworks (COFs) and metal–organic frameworks (MOFs).
 
 ## Tutorial
-**[Reticublox tutorial](https://ronsmaldone.github.io/reticublox/tutorial/)**: a step-by-step guide with screenshots, a 6-minute narrated video (with captions), and classroom activities with teacher notes. It's in [`tutorial/`](tutorial/), and the app's **Tutorial** button opens it.
+**[Reticublox tutorial](https://ronsmaldone.github.io/reticublox/tutorial/)**: a step-by-step guide with screenshots, a 7-minute narrated video (with captions), and classroom activities with teacher notes. It's in [`tutorial/`](tutorial/), and the **Tutorial ▾** menu at the top of the app (in both tabs) opens the written tutorial or the video.
 
-## Simple and Advanced
-Two tabs at the top of the window set how much you see. **Simple** (the default) has the demo models, the four-step builder, the 3D view (block or assembled model, and size) and the parts to print with their downloads and print list. **Advanced** is the full interface: building from a CIF, any RCSR net, opening and saving build packages, editing blocks, styles and colors, perspective and orthographic cameras, saving images, and print and magnet settings. Switching tabs never changes the model.
+## Model builder and Movies
+The top of the window has two sections. **Model builder** is where you design the model and its parts, in one of two tabs that set how much you see. **Simple** (the default) has the demo models, the four-step builder, the 3D view (block or assembled model, and size) and the parts to print with their downloads and print list. **Advanced** is the full interface: building from a CIF, any RCSR net, opening and saving build packages, editing blocks, styles and colors, perspective and orthographic cameras, saving images, and print and magnet settings. Switching tabs never changes the model.
+
+**Movies** makes a movie of the model on screen, for lessons and talks:
+
+- **Steps** play one after another, each from where the last one left the camera: **Turn** (round the vertical axis, any angle), **Tilt** (look from higher or lower), **Zoom** (in or out by a factor), **Fly to view** (a view you set up in the 3D view and save with one click), **Pause**, and **Build up** (the blocks appear one by one, from the middle outwards, each linker as soon as both its nodes are there; a movie with this step starts from an empty view). Steps can be reordered or removed, and each has its own time in seconds.
+- **Ready-made movies:** a turntable, build-up-then-turn, zoom in and look around, and a tilt-and-turn tour.
+- **Start:** from the view on screen, or from a saved view.
+- **Preview** plays it in the 3D view. **Record movie** records the 3D view while it plays and saves an MP4 (Mac app, Chrome, Edge, Safari) or a WebM video, at screen size or 2–3× sharper, at 24, 30 or 60 frames per second, with or without the floor grid. Everything shown in the view is recorded: Exact parts or the simple sketch, colors and finish from Style, perspective or orthographic camera, the lime magnet pockets. The movie's steps are remembered for next time.
 
 ## Use it online
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.
@@ -315,6 +322,7 @@ The app expands the coordinates by the space group's symmetry, joins the vertice
 - **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.
 
 ## Magnets and polarity
+- In the 3D view the inside of every magnet pocket is lime green (in the parts, the assembled model and the simple sketch), so it is easy to see where each magnet goes. The STL and 3MF files are not coloured by this.
 - Each arm ends in a flared tip with a blind pocket for a disc magnet. The default is 6 × 3 mm with 0.15 mm clearance; you can change this under **Print settings**.
 - **Node** magnets go in **N-out** and **linker** magnets go in **S-out**. Nodes then attract linkers and repel each other.
 - In direct node–node mode, the nodes alternate between N-out and S-out. The bill of materials lists how many of each to make.

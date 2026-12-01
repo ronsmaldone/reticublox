@@ -190,6 +190,10 @@ function buildModelParts(spec, P, parts, seg, flareR) {
   return parts;
 }
 
+// Manifold IDs of the magnet-pocket cutters: the triangles they leave behind (pocket walls and floors) keep
+// that ID through every later boolean and transform, so the viewer can colour the inside of each pocket.
+const POCKET_IDS = new Set();
+
 /** Union the parts, cut the magnet pockets, orient for printing, sit on z = 0. */
 function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   const { Manifold } = wasm;
@@ -207,8 +211,10 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   const pockets = spec.arms.map(arm =>
     Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(arm.dir, armTip(arm, arm.length - pocketH))));
   for (const post of stackPosts(spec)) pockets.push(Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(post.dir, v3.sub(post.face, v3.mul(post.dir, pocketH)))));
-  const pocketU = Manifold.union(pockets);
+  const pocketAll = Manifold.union(pockets);
   pockets.forEach(p => p.delete());
+  const pocketU = pocketAll.asOriginal(); pocketAll.delete();
+  POCKET_IDS.add(pocketU.originalID());
   let s2 = solid.subtract(pocketU);
   solid.delete(); pocketU.delete(); solid = s2;
   if (inPlace) return solid;
@@ -376,7 +382,15 @@ export function solidToMesh(solid) {
     pos[i * 3 + 1] = m.vertProperties[v * np + 1];
     pos[i * 3 + 2] = m.vertProperties[v * np + 2];
   }
-  return { positions: pos, volume: solid.volume(), triangles: m.triVerts.length / 3, bbox: solid.boundingBox() };
+  // split off the magnet pockets' inner surfaces (for display: positions keeps the whole mesh, for STL)
+  const inPocket = new Uint8Array(m.triVerts.length / 3);
+  const ri = m.runIndex, ro = m.runOriginalID;
+  if (ri && ro) for (let r = 0; r < ro.length; r++) if (POCKET_IDS.has(ro[r])) for (let t = ri[r] / 3; t < ri[r + 1] / 3; t++) inPocket[t] = 1;
+  const nP = inPocket.reduce((a, x) => a + x, 0), rest = new Float32Array((inPocket.length - nP) * 9), pocket = new Float32Array(nP * 9);
+  for (let t = 0, a = 0, b = 0; t < inPocket.length; t++) {
+    if (inPocket[t]) { pocket.set(pos.subarray(t * 9, t * 9 + 9), b); b += 9; } else { rest.set(pos.subarray(t * 9, t * 9 + 9), a); a += 9; }
+  }
+  return { positions: pos, rest, pocket, volume: solid.volume(), triangles: m.triVerts.length / 3, bbox: solid.boundingBox() };
 }
 
 /** Binary STL from a flat triangle position array. */

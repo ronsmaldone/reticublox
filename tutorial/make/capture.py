@@ -22,6 +22,18 @@ for s in SCENES:
     time.sleep(0.4)
     if only and s['id'] not in only and not any(s['id'].startswith(o) for o in only): continue
     c.shot(os.path.join(OUT, s['id'] + '.png'))
+    if s.get('clip'):
+        # a clip of what plays in the 3D view (a movie preview): frames at 15 per second
+        fd = os.path.join(OUT, s['id'] + '-frames'); os.makedirs(fd, exist_ok=True)
+        t0 = time.time(); k = 0
+        while time.time() - t0 < s['clip']:
+            data = c.call('Page.captureScreenshot', format='jpeg', quality=88)['data']
+            open(os.path.join(fd, f'{k:03d}.jpg'), 'wb').write(__import__('base64').b64decode(data)); k += 1
+            time.sleep(max(0, t0 + k / 15 - time.time()))
+        c.js("document.querySelector('[data-mv=\"stop\"]')?.click(); return 1")
+        # the still for the written tutorial: halfway through the clip (a JPEG; sips reads it by content)
+        mid = os.path.join(fd, f'{min(k - 1, int(k * 0.5)):03d}.jpg')
+        open(os.path.join(OUT, s['id'] + '.png'), 'wb').write(open(mid, 'rb').read())
     if s.get('orbit'):
         fd = os.path.join(OUT, s['id'] + '-frames'); os.makedirs(fd, exist_ok=True)
         r = c.js("const r = document.querySelector('#viewer canvas').getBoundingClientRect(); return [r.left + r.width/2, r.top + r.height/2]")
