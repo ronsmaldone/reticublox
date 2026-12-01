@@ -275,6 +275,7 @@
 </ol>
 <figure><img src="img/16-linker.jpg" alt="The Linker card with terephthalic acid drawn and its two connection points marked" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 14.</b> BDC as the linker. You can also type a SMILES string, use <span class="ui">✎ Draw a structure…</span>, or <span class="ui">⤓ Import 3D structure…</span> from a file.</figcaption></figure>
+<p><b>Magnets meet at</b> (above the cards, once a card is a molecule or metal cluster) sets where each pair of magnets sits: in the <span class="ui">Middle of a single bond</span> beside the linkage (such as a carboxylate's C–C bond), or at the <span class="ui">Bond made in synthesis</span> (such as the metal–O bonds of a carboxylate, or the B–O bonds of a boronate ester). It changes how long each block's arms are, in proportion to the real molecules.</p>
 <p>Under <b>Print as</b>, choose how the molecule is printed:</p>
 <ul>
   <li><span class="ui">Reticular block</span>: a compact hub and arms, with a bulge for each ring.</li>
@@ -321,7 +322,7 @@
   <li>In the <span class="ui">Advanced</span> tab, click <span class="ui">Start from a CIF</span> at the top of the builder.</li>
   <li>Click <span class="ui">⤓ Choose a CIF…</span> and pick a COF or MOF structure.</li>
   <li>Reticublox cuts the framework at the bonds that link its building blocks (for example, the C–C bond of each carboxylate in a MOF, the C=N bond of an imine COF, or the B–C bond next to each boronate ester ring). It works out the net and lists each kind of block under <b>What was found</b>. Click a block to see it. Every block is placed exactly as in the crystal, with the magnets meeting in the middle of each linking bond.</li>
-  <li>Set the <b>Model scale</b> (mm per Å) and press <span class="ui">Build model &amp; parts</span>.</li>
+  <li>Set the <b>Model scale</b> (mm per Å). For MOFs with carboxylates and COFs with boronate esters, <b>Magnets meet at</b> chooses the cut: the <span class="ui">Middle of a single bond</span> (exact: every bond length and angle is the crystal's) or the <span class="ui">Bond made in synthesis</span> (the metal–O or B–O bonds; two bonds then share one magnet). Press <span class="ui">Build model &amp; parts</span>.</li>
 </ol>
 <figure><img src="img/23-cif.jpg" alt="The CIF builder showing the COF-5 crystal structure cut into a node and a linker" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 20.</b> COF-5 built from its crystal structure. Every block keeps the exact shape from the crystal.</figcaption></figure>
@@ -472,7 +473,7 @@
 <h4>Steps</h4>
 <ol>
   <li>Load the molecular-model demos of MOF-5, HKUST-1 and COF-5 in turn. In the <span class="ui">Advanced</span> tab, click <span class="ui">Start from a CIF</span> to see <b>What was found</b>.</li>
-  <li>For each one, click the blocks and note where the magnet fittings are.</li>
+  <li>For each one, click the blocks and note where the magnets are. Then, under <b>Size and build</b>, switch <b>Magnets meet at</b> to <span class="ui">Bond made in synthesis</span> and compare the blocks.</li>
 </ol>
 <h4>Questions</h4>
 <ol>
@@ -481,7 +482,7 @@
   <li>Why are these bonds a sensible place to cut the structure into blocks?</li>
 </ol>
 <details class="answers"><summary>Notes for teachers</summary>
-  <p>In MOF-5, the C–C bond between each carboxylate carbon and the benzene ring was cut; the Zn₄O(CO₂)₆ unit is the node. COF-5 forms boronate ester rings (two B–O bonds each) between the catechol groups of HHTP and the boronic acid groups of BDBA, releasing water (a condensation reaction). Reticublox keeps each ring whole with the HHTP block and cuts the B–C bond beside it instead, so each link is a single bond with the magnets meeting at its middle. In imine COFs and carboxylate MOFs the cut bond is the one made in the synthesis (C=N) or right next to it (the carboxylate C–C), so the blocks correspond closely to the starting molecules or the clusters that form from them.</p>
+  <p>In MOF-5, the C–C bond between each carboxylate carbon and the benzene ring was cut; the Zn₄O(CO₂)₆ unit is the node. COF-5 forms boronate ester rings (two B–O bonds each) between the catechol groups of HHTP and the boronic acid groups of BDBA, releasing water (a condensation reaction). By default Reticublox keeps each ring whole with the HHTP block and cuts the B–C bond beside it, so each link is a single bond with the magnets meeting at its middle; with <b>Bond made in synthesis</b> it cuts the two B–O bonds themselves, which then share one magnet. The same choice in MOF-5 moves the cut from the carboxylate's C–C bond to its Zn–O bonds. In imine COFs and carboxylate MOFs the cut bond is the one made in the synthesis (C=N) or right next to it (the carboxylate C–C), so the blocks correspond closely to the starting molecules or the clusters that form from them.</p>
 </details>
 </div>
 

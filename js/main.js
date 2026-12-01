@@ -9,7 +9,7 @@ import {
 } from './geometry.js';
 import { write3MF } from './threemf.js';
 import {
-  initRDKit, GROUPS, PRESET_LIST, SBUS, sbuCN, parseMolecule, findConnections, autoDetectGroup,
+  initRDKit, GROUPS, PRESET_LIST, SBUS, sbuCN, jointExt, sbuJointExt, parseMolecule, findConnections, autoDetectGroup,
   moleculeToBlock, chemBlockToSpec, sbuToSpec, sbuModelSpec, moleculeModelSpec, prepare3D, moleculeFromGraph,
 } from './chem.js';
 import { importStructure, importFramework, IMPORT_ACCEPT } from './import3d.js';
@@ -39,7 +39,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('reticublox:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('reticublox:' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const freshWiz = () => ({ cls: null, dim: null, net: null, browse: 'net', step: 1, mode: 'linker', scale: 6, slots: {}, open: null });
+const freshWiz = () => ({ cls: null, dim: null, net: null, browse: 'net', step: 1, mode: 'linker', scale: 6, joint: 'bond', slots: {}, open: null });
 const state = {
   P: { ...DEFAULT_PRINT, ...store.get('print', {}) },
   parts: store.get('parts', []),
@@ -161,7 +161,7 @@ function slotSpec(key) {
       if (!s.sbu) return { error: 'Choose a metal cluster.' };
       const fits = sbuCN(s.sbu) === t.cn;
       const dirs = s.sbuGeom === 'net' && fits ? t.dirs : null;
-      spec = s.sbuStyle === 'model' ? sbuModelSpec(s.sbu, { scale: W.scale, P, dirs }) : sbuToSpec(s.sbu, { scale: W.scale, P, dirs });
+      spec = s.sbuStyle === 'model' ? sbuModelSpec(s.sbu, { scale: W.scale, P, dirs }) : sbuToSpec(s.sbu, { scale: W.scale, P, dirs, ext: sbuJointExt(s.sbu, W.joint) });
     } else {
       if (!s.mol?.smiles) return { error: 'Choose, type or draw a molecule.' };
       if (!rdkitReady) return { error: 'Chemistry toolkit still loading…' };
@@ -409,7 +409,10 @@ function step4() {
     <p class="hint">${W.mode === 'linker'
       ? (W.cls === 'mof' ? 'SBU ⟷ linker ⟷ SBU, e.g. MOF-5 (Zn₄O + BDC), UiO-66.' : 'Node ⟷ linker ⟷ node, e.g. [3+2] imine COFs such as TAPB–PDA.')
       : (W.cls === 'mof' ? 'Node ⟷ node, e.g. HKUST-1 (paddlewheel ⟷ BTC), PCN-600.' : 'Node ⟷ node, e.g. [3+3] COFs, COF-102 (tetrahedral ⟷ boroxine).')}</p>
-    ${anyChem ? `<div class="scale-row">Model scale <input type="number" data-act="scale" value="${W.scale}" min="1" step="0.5"> mm per Å</div>` : ''}
+    ${anyChem ? `<div class="scale-row">Model scale <input type="number" data-act="scale" value="${W.scale}" min="1" step="0.5"> mm per Å</div>
+    <div class="lbl">Magnets meet at</div>
+    <div class="seg small"><button data-act="joint" data-v="bond" class="${(W.joint || 'bond') === 'bond' ? 'on' : ''}" title="The middle of a single bond beside each linkage: a carboxylate's C–C bond, the B–C bond beside a boron ring, an imine C=N, a metal–N bond">Middle of a single bond</button><button data-act="joint" data-v="synthesis" class="${W.joint === 'synthesis' ? 'on' : ''}" title="The bonds made when the framework forms: carboxylate O–metal, the B–O bonds of a boronate ester (imine C=N and metal–N are the same either way)">Bond made in synthesis</button></div>
+    <p class="hint">Sets how long each block's arms are, so the magnets sit where that bond's middle would be in the real framework. Arms shorter than the printable minimum are lengthened.</p>` : ''}
     ${slotKeys().map(slotCard).join('')}
     ${stackBox(an.dim)}
     <button class="primary" data-act="build">${state.built ? 'Rebuild model & parts' : 'Build model & parts'}</button>`;
@@ -526,7 +529,7 @@ function editor(key, r) {
     ${m.smiles ? connChips(key, m) : ''}
     ${m.smiles ? `${styleSeg}<div class="grid2">
       <label>Linking group<select data-field="mol.group" data-act="group">${groupOpts}</select></label>
-      ${numField('Extension past atom <span class="unit">Å</span>', 'mol.ext', m.ext ?? 0, 'step="0.05" min="0"')}</div>
+      ${numField('Extension past atom <span class="unit">Å</span>', 'mol.ext', m.ext ?? 0, 'step="0.05" min="-2"')}</div>
       <label>Arm directions<select data-field="mol.geom">${geomOpts}</select></label>
       <div class="info">${info}</div>` : ''}`;
 }
@@ -738,6 +741,7 @@ $('#wizard').addEventListener('click', e => {
     case 'cifopen': fwIn.value = ''; fwIn.click(); return;
     case 'cifblock': state.cif.sel = +v; previewCif(+v); break;
     case 'cifbuild': buildCif(); break;
+    case 'cifjoint': if (state.cif && v !== (state.cif.joint || 'bond')) recutCif(v); break;
     case 'style': {
       const s = slot(key);
       if (s.source === 'sbu') s.sbuStyle = v;
@@ -748,6 +752,12 @@ $('#wizard').addEventListener('click', e => {
       break;
     }
     case 'build': buildModel(); break;
+    case 'joint': {
+      W.joint = v;
+      for (const k of slotKeys()) { const sl = slot(k); if (sl.source === 'molecule' && sl.mol?.group) sl.mol.ext = jointExt(sl.mol.group, v); }
+      if (W.open) previewSlot(W.open);
+      break;
+    }
     case 'stackon': state.stack.on = el.checked; stackChanged(); return;
     case 'stackwhere': state.stack.where = v; stackChanged(); return;
     case 'stackreg': state.stack.register = v; if (v !== 'AA' && !state.stack.slip) state.stack.slip = 8; stackChanged(); return;
@@ -779,7 +789,7 @@ $('#wizard').addEventListener('change', e => {
     if (b) s[a][b] = val; else s[a] = val;
     if (el.dataset.act === 'group' && s.mol && getMol(key)) {
       s.mol.conns = s.mol.group === 'manual' ? s.mol.conns : findConnections(getMol(key), s.mol.group);
-      s.mol.ext = GROUPS[s.mol.group].ext;
+      s.mol.ext = jointExt(s.mol.group, W.joint);
     }
   } else return;
   if (key) previewSlot(key);
@@ -798,7 +808,7 @@ function loadSlotMolecule(key, smiles, name, molblock = null, notes = []) {
     const mm = getMol(key);
     s.mol.group = autoDetectGroup(mm);
     s.mol.conns = findConnections(mm, s.mol.group);
-    s.mol.ext = GROUPS[s.mol.group].ext;
+    s.mol.ext = jointExt(s.mol.group, W.joint);
     s.source = 'molecule';
     W.open = key;
     previewSlot(key);
@@ -949,8 +959,9 @@ fwIn.addEventListener('change', async () => {
   if (!f) return;
   status(`Reading ${f.name}…`);
   try {
-    const fw = importFramework(await f.text(), f.name);
-    state.cif = { name: fw.name, fw, scale: state.cif?.scale ?? 10, sel: 0 };
+    const text = await f.text(), joint = state.cif?.joint || 'bond';
+    const fw = importFramework(text, f.name, { joint });
+    state.cif = { name: fw.name, fw, scale: state.cif?.scale ?? 10, sel: 0, joint, file: f.name, ...keepText(text) };
     state.cifError = '';
     cifCache.clear(); cifK = { key: '', k: 0 };
     registerCifNet();
@@ -991,7 +1002,7 @@ async function loadPackage(pkg, base = '') {
     if (!rdkitReady) throw new Error('The chemistry toolkit did not load, so the molecules in this package cannot be built.');
   }
   state.builder = 'scratch';
-  Object.assign(W, freshWiz(), { cls: pkg.cls, dim: pkg.dim, net: pkg.net, mode: pkg.mode || 'linker', scale: pkg.scale || 6, step: 4 });
+  Object.assign(W, freshWiz(), { cls: pkg.cls, dim: pkg.dim, net: pkg.net, mode: pkg.mode || 'linker', scale: pkg.scale || 6, joint: pkg.joint || 'bond', step: 4 });
   molCache.clear();
   state.stack = { ...state.stack, ...(pkg.stack || {}), on: !!pkg.stack?.on };
   for (const [key, d] of Object.entries(pkg.slots || {})) {
@@ -1003,7 +1014,7 @@ async function loadPackage(pkg, base = '') {
       loadSlotMolecule(key, smiles, d.name || d.preset);
       if (!s.mol) throw new Error(`Could not read ${d.name || d.preset}.`);
       s.mol.style = d.style || 'block';
-      if (d.group && d.group !== s.mol.group) { s.mol.group = d.group; s.mol.conns = findConnections(getMol(key), d.group); s.mol.ext = GROUPS[d.group].ext; }
+      if (d.group && d.group !== s.mol.group) { s.mol.group = d.group; s.mol.conns = findConnections(getMol(key), d.group); s.mol.ext = jointExt(d.group, W.joint); }
     } else { s.source = 'generic'; Object.assign(s.generic, d.generic || {}); }
   }
   W.open = null;
@@ -1012,6 +1023,21 @@ async function loadPackage(pkg, base = '') {
   finishPackage(pkg);
 }
 /** A package built from a crystal structure: its molecular-model blocks, cut from the CIF. */
+/** The CIF itself, kept so the structure can be cut again (another joint choice); saved only if it is small. */
+let cifTextMem = null;
+const keepText = text => { cifTextMem = text; return text.length < 400000 ? { text } : {}; };
+/** Cut the crystal structure again with the other joint choice, keeping the scale and the unit shown. */
+function recutCif(joint) {
+  const C = state.cif, text = C?.text || cifTextMem;
+  if (!text) { setWarnings(['Choose the CIF again to change where the magnets meet.']); return; }
+  try {
+    const fw = importFramework(text, C.file || `${C.name}.cif`, { joint });
+    Object.assign(C, { fw, joint, sel: 0 });
+    cifCache.clear(); cifK = { key: '', k: 0 };
+    registerCifNet();
+    if (state.asm && state.asm.net === fw.net) buildCif(); else previewCif(0);
+  } catch (e) { setWarnings([`Could not cut the structure that way: ${e.message}`]); }
+}
 async function loadCifPackage(pkg, base) {
   let text = pkg.cifText;
   if (!text && pkg.cif) {
@@ -1022,9 +1048,10 @@ async function loadCifPackage(pkg, base) {
   if (!text) throw new Error('The package has no crystal structure.');
   status(`Reading ${pkg.cif || 'the crystal structure'}…`);
   await new Promise(r => setTimeout(r, 20));
-  const fw = importFramework(text, (pkg.cif || 'structure.cif').split('/').pop());
+  const file = (pkg.cif || 'structure.cif').split('/').pop(), joint = pkg.joint || 'bond';
+  const fw = importFramework(text, file, { joint });
   state.builder = 'cif';
-  state.cif = { name: (pkg.name || fw.name).split(' — ')[0], fw, scale: pkg.scale || 10, sel: 0 }; // parts named after the framework
+  state.cif = { name: (pkg.name || fw.name).split(' — ')[0], fw, scale: pkg.scale || 10, sel: 0, joint, file, ...keepText(text) }; // parts named after the framework
   state.cifError = '';
   cifCache.clear(); cifK = { key: '', k: 0 };
   registerCifNet();
@@ -1056,7 +1083,7 @@ function makePackage(name) {
   }
   const a = state.asm;
   return {
-    format: 'reticublox-package', version: 1, name, cls: W.cls, dim: W.dim, net: W.net, mode: W.mode, scale: W.scale, slots,
+    format: 'reticublox-package', version: 1, name, cls: W.cls, dim: W.dim, net: W.net, mode: W.mode, scale: W.scale, joint: W.joint || 'bond', slots,
     ...(NETS[W.net]?.rcsr ? { netDef: NETS[W.net] } : {}),
     ...(a?.reps === 0 && a.unit ? { unit: a.unit } : a ? { reps: a.reps } : {}),
     ...(a?.edits && editCount() ? { edits: a.edits } : {}),
@@ -1181,12 +1208,16 @@ function renderCif() {
     ${blocks.map(card).join('')}
     ${fw.notes.length ? `<div class="hint">${fw.notes.map(esc).join('<br>')}</div>` : ''}
     <p class="hint">Click a block to see it. ${fw.net === 'cif'
-      ? 'Every block sits exactly as in the crystal: the magnets meet in the middle of each bond that links two blocks, so all bond lengths and angles are the crystal’s.'
+      ? (fw.types.some(x => x.graph?.atoms.some(a => a.multi)) ? 'Every block sits exactly as in the crystal. The magnets meet in the middle of each link; where a link has two bonds (a bridging carboxylate, a boronate ester, a K⁺ held by two O’s) they share one magnet, so those two bonds bend a little where they meet.'
+        : 'Every block sits exactly as in the crystal: the magnets meet in the middle of each bond that links two blocks, so all bond lengths and angles are the crystal’s.')
       : `Magnet fittings start at the atoms of the cut bonds (forking when one link has several) and run to ${fw.crystalNet ? 'the line between neighbouring blocks, as they sit in the crystal' : 'the edges of the ideal net'}.`}</p>`);
   // size: node centre → node centre at this scale
   const node = blocks.find(([t]) => t.role === 'node')?.[1].spec, link = blocks.find(([t]) => t.role === 'linker')?.[1].spec;
   const E = node ? 2 * meanArm(node) + (link ? reach(link.arms[0]) + reach(link.arms[1]) : 0) : 0;
   html += section(3, 'Size and build', `
+    ${fw.twoWays ? `<div class="lbl">Magnets meet at</div>
+      <div class="seg small"><button data-act="cifjoint" data-v="bond" class="${(C.joint || 'bond') === 'bond' ? 'on' : ''}" title="Each link is cut at one single bond (a carboxylate's C–C, the B–C bond beside a boronate ester), so every bond length and angle in the model is the crystal's">Middle of a single bond</button><button data-act="cifjoint" data-v="synthesis" class="${C.joint === 'synthesis' ? 'on' : ''}" title="Each link is cut at the bonds made when the framework forms (carboxylate O–metal, the B–O bonds of a boronate ester); where a link has two such bonds they share one magnet">Bond made in synthesis</button></div>
+      <p class="hint">${C.joint === 'synthesis' ? 'Cut at the bonds made when the framework forms: the linker keeps its whole carboxylate (or the boronate ester stays split between its catechol and boron). Two bonds in one link share a magnet, so they bend a little where they meet.' : 'Cut at one single bond beside each linkage, so the model is exact: every bond length and angle is the crystal’s.'}</p>` : ''}
     <div class="scale-row">Model scale <input type="number" data-act="cifscale" value="${C.scale}" min="1" step="0.5"> mm per Å</div>
     ${fw.crystalNet ? `<p class="hint">Molecules at ${C.scale} mm per Å; the framework itself (block positions and arms) is the crystal scaled by ${fmt(cifArmScale(), 1)} mm per Å${cifArmScale() > C.scale ? ', a little more so every magnet fitting clears its atoms' : ''}.</p>`
       : E ? `<p class="hint">Node centre to node centre: ${fmt(E, 0)} mm. Molecular models print best at 9–12 mm per Å; lower it for smaller pieces.</p>` : ''}

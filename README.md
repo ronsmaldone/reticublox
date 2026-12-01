@@ -59,6 +59,10 @@ The left panel walks you through four steps. Each finished step collapses to a o
    - A Molecule card can be printed two ways (**Print as**):
      - **Reticular block:** hub, arms and ring bulges, which is the molecule reduced to its topology.
      - **Molecular model:** the actual atoms and bonds of the drawn structure, with a magnet fitting at each connection point. See below.
+   - **Magnets meet at** (when a card is a molecule or metal cluster) sets where the magnets sit along each linkage, and so how long each block's arms are, in proportion to the real molecules:
+     - **Middle of a single bond** (the default): the middle of a single bond beside each linkage, as in a model cut from a crystal: a carboxylate's C–C bond, the B–C bond beside a boron ring, an imine C=N, a metal–N bond.
+     - **Bond made in synthesis:** the bonds made when the framework forms: carboxylate O–metal (the linker keeps its whole carboxylate), and the B–O bonds of a boronate ester (between its two O's and the B). Imine and metal–N linkages are the same either way.
+     - Arms shorter than the printable minimum are lengthened, so small blocks keep their minimum size either way.
    - Every card says whether its block fits the net. For molecules and SBUs, **Arm directions → Match the net** (the default) snaps the arms onto the net's exact angles. The molecule still sets the arm lengths and ring bulges.
    - Press **Build model & parts**. This makes the parts list, the assembled 3D preview, and a bill of materials with magnet polarities.
 
@@ -71,7 +75,7 @@ Each demo comes in two modes, with the same cage and the same counts:
 - **Generic net blocks:** compact *reticular blocks* (6 mm per Å) that show the net: nodes with arms along its edges, linkers as rods with a bulge per ring. Quick to print, and the clearest way to show how a framework is built from nodes and linkers.
 - **Molecular model from the crystal structure:** the framework's real crystal structure (CIF) cut into its building blocks, every block the actual molecule or metal cluster with its atoms and bonds (9 mm per Å). Each block sits exactly as in the crystal, and the magnets meet in the middle of each bond that links two blocks, so the assembled cage has the crystal's own bond lengths and angles. These look like the chemistry, and can be printed in several colors (one per element, see *Multicolor printing*); they take longer to print.
 
-Both use the default print settings (6 × 3 mm magnets). After loading you can change the scale (lower it for smaller pieces), any card's style, or the Size menu to show more of the framework.
+Both use the default print settings (6 × 3 mm magnets), with the magnets in the middle of a single bond beside each linkage. **Magnets meet at → Bond made in synthesis** (in step 4 for the generic blocks, and in *Size and build* for the molecular models) moves them to the bonds made when the framework forms instead: the metal–O bonds of each carboxylate in MOF-5, HKUST-1 and UiO-66, and the B–O bonds of each boronate ester in COF-5 and COF-108. ZIF-8, COF-300 and CD-MOF-1 are the same either way. After loading you can change the scale (lower it for smaller pieces), any card's style, or the Size menu to show more of the framework.
 
 **Magnets:** *all pockets* fills every magnet pocket in every print; *at joints* is the minimum for the joints inside the cage (blocks on the outside of a cage have arms pointing outwards with no partner). Glue each magnet in with the pole shown: in a framework with linkers, every node has **N** facing out and every linker **S** facing out, so a node only ever sticks to a linker. Where nodes bond directly (HKUST-1, COF-108), the two kinds of node have opposite poles.
 
@@ -86,7 +90,7 @@ Both use the default print settings (6 × 3 mm magnets). After loading you can c
 | COF-300 | dia | adamantane cage | 10 × TAM (4-c, N-out) | 12 × terephthalaldehyde (S-out) | 22 | 64 (48) |
 | CD-MOF-1 | cdmof | (γ-CD)₆ cube | 6 × γ-cyclodextrin (8-c, N-out) + 12 × K⁺ (4-c, S-out) | none (direct) | 18 | 96 (48) |
 
-Printed sizes (longest dimension), **generic net blocks:** Zn₄O 38 mm, Zr₆ 54 mm, Cu₂ paddlewheel 38 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 68 mm, TBPM 70 mm, TAM 69 mm; the linkers are 35–42 mm long and 14 mm thick.
+Printed sizes (longest dimension), **generic net blocks:** Zn₄O 47 mm, Zr₆ 63 mm, Cu₂ paddlewheel 43 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 74 mm, TBPM 55 mm, TAM 69 mm, γ-cyclodextrin 87 mm, K⁺ 35 mm; the linkers are 35–41 mm long and 14 mm thick.
 
 **Molecular models** (9 mm per Å), size and PLA per piece:
 
@@ -273,7 +277,12 @@ The builder has two modes, switched at the top of the panel:
 
 It then shows what it found (the net, each node and linker with its formula, SMILES and fit), lets you set the model scale, and builds the parts and the assembled model. The two builders keep their own settings, so switching between them loses nothing.
 
-Every block is a molecular model that **keeps the conformation from the file**: ring twists, side chains (alkyl and alkoxy chains are printed as computed) and any buckling of the layer. **The assembled model is the crystal, scaled up:**
+Every block is a molecular model that **keeps the conformation from the file**: ring twists, side chains (alkyl and alkoxy chains are printed as computed) and any buckling of the layer. **The assembled model is the crystal, scaled up.** Where the magnets go is set under **Size and build → Magnets meet at** (shown when the framework has carboxylate or boronate ester linkages):
+
+- **Middle of a single bond** (the default) cuts each link at one single bond beside the linkage (a carboxylate's C–C bond, the B–C bond beside a boronate ester), so the model is exact.
+- **Bond made in synthesis** cuts at the bonds made when the framework forms (each carboxylate O–metal bond, so the linker keeps its whole carboxylate; both B–O bonds of a boronate ester). Each such link has two bonds sharing one magnet, so those two bonds bend a little where they meet.
+
+In either case:
 
 - **Magnets meet in the middle of each linking bond.** Each cut bond is printed as the bond rod it is, split at its midpoint, with a magnet pocket in each half: the N and C halves of an imine, the ring C and carboxylate C halves in a MOF, or the Zn and N halves in ZIF-8. Put together, every bond length and angle in the model is the crystal's, including the bonds between blocks.
 - **Each copy is placed as it sits in the crystal.** The app finds how every copy of a block is turned relative to the printed one, matching its atoms and its bonds to its neighbours, so one printed piece fits every site.

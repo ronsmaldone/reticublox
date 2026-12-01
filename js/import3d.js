@@ -437,7 +437,13 @@ function writeV2000(atoms, bonds, title) {
  * cut sat, so its connection points, and the direction of every magnet fitting, are the crystal's own.
  * → { name, cls, dim, net, mode: 'linker'|'direct', types: [{ role, label?, cn, perCell, formula, metal, graph, molblock, spread }], notes }
  */
-export function importFramework(text, filename = '') {
+// joint: where the blocks are cut, and so where the magnets meet —
+//   'bond'      (default) a single bond next to each linkage (carboxylate C–C, the B–C bond beside a boron ring), so
+//               every link is one bond and the model is exact;
+//   'synthesis' the bonds made when the framework forms (carboxylate O–metal, both B–O bonds of a boronate ester);
+//               a link of two bonds then shares one magnet.
+// Imine C=N, metal–N and metal–O(H) bonds are the same either way.
+export function importFramework(text, filename = '', { joint = 'bond' } = {}) {
   const base = filename.replace(/\.[^.]+$/, '') || 'Framework';
   if (!/\.cif$/i.test(filename) && !/_cell_length_a/.test(text))
     throw new Error('A whole framework needs a CIF (it holds the unit cell). Export the crystal structure as .cif.');
@@ -500,7 +506,9 @@ export function importFramework(text, filename = '') {
     const h = heavy(i), os = h.filter(([j]) => el(j) === 'O'), cs = h.filter(([j]) => el(j) === 'C');
     if (h.length !== 3 || os.length !== 2 || cs.length !== 1) continue;
     const oNb = os.map(([o]) => heavy(o).filter(([x]) => x !== i));
-    if (oNb.every(nbs => nbs.length === 1 && ['C', 'B'].includes(el(nbs[0][0])))) { const [c, sh] = cs[0]; if (!inSmallRing(i, c, sh)) cuts.push({ a: i, b: c, sh }); }
+    const ester = oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'C'), boroxine = oNb.every(nbs => nbs.length === 1 && el(nbs[0][0]) === 'B');
+    if (ester && joint === 'synthesis') for (const [o, sh] of os) cuts.push({ a: i, b: o, sh }); // the two B–O bonds of the ester
+    else if (ester || boroxine) { const [c, sh] = cs[0]; if (!inSmallRing(i, c, sh)) cuts.push({ a: i, b: c, sh }); }
   }
   const carboxC = new Set();
   // MOFs: a carboxylate's C–C bond (the carboxylate C is the point of extension and goes with the
@@ -513,6 +521,11 @@ export function importFramework(text, filename = '') {
     if (!os.every(([o]) => heavy(o).every(([x]) => x === i || isMetal(x)))) continue;
     if (!os.some(([o]) => heavy(o).some(([m]) => isMetal(m)))) continue;
     carboxC.add(i);
+    if (joint === 'synthesis') {
+      // the coordination bonds: each carboxylate O to its metal(s); the whole carboxylate goes with the linker
+      for (const [o] of os) for (const [m, sh] of nb[o]) if (isMetal(m)) cuts.push({ a: o, b: m, sh: v3.sub(sh, [0, 0, 0]) });
+      continue;
+    }
     const [j, sh] = cs[0];
     if (!inSmallRing(i, j, sh)) cuts.push({ a: i, b: j, sh });
   }
@@ -528,6 +541,8 @@ export function importFramework(text, filename = '') {
   if (!cuts.length) throw new Error(metals.length
     ? 'No carboxylate or metal–N linkages found to cut this MOF into building blocks. Phosphonate, sulfonate and catecholate MOFs are not supported yet.'
     : 'No imine, boronate-ester or boroxine linkages found to cut this framework into building blocks. Triazine COFs are not supported yet.');
+  // linkages where the two joint choices differ (carboxylates, boronate esters)
+  const twoWays = carboxC.size > 0 || cuts.some(c => el(c.a) === 'B' && el(c.b) === 'O') || [...Array(n).keys()].some(i => el(i) === 'B' && heavy(i).filter(([j]) => el(j) === 'O').length === 2 && heavy(i).filter(([j]) => el(j) === 'O').every(([o]) => heavy(o).some(([x]) => x !== i && el(x) === 'C')));
   const cutKey = new Set(cuts.flatMap(c => [`${c.a}>${c.b}|${c.sh}`, `${c.b}>${c.a}|${c.sh.map(s => -s)}`]));
   const isCut = (i, j, sh) => cutKey.has(`${i}>${j}|${sh}`);
 
@@ -679,13 +694,13 @@ export function importFramework(text, filename = '') {
       const { fixed, ...rest } = o;
       ideal.push({ ...rest, label });
     }
-    return { name: base, cls, dim, net: libNet, libNet, mode, types: ideal, notes };
+    return { name: base, cls, dim, net: libNet, libNet, mode, types: ideal, notes, joint, twoWays };
   }
   // copies that are mirror images of the printed piece (a chiral conformation and its enantiomer)
   const mirrors = crystalNet.nodePose.filter(p => p.mirror).length + (crystalNet.linkPose || []).flat().filter(p => p?.mirror).length;
   if (mirrors) notes.push('Some copies in the crystal are mirror images of the printed piece: the model shows them mirrored. To build them exactly, print those with the part mirrored in the slicer.');
   if (loose > 0.1) notes.push(`The copies of a building block in this crystal differ by up to ${loose.toFixed(2)} Å; the most typical one is printed for all of them.`);
-  return { name: base, cls, dim, net: 'cif', libNet, mode, types: out, notes, crystalNet };
+  return { name: base, cls, dim, net: 'cif', libNet, mode, types: out, notes, crystalNet, joint, twoWays };
 
   /**
    * The crystal's own net. Each node sits at the centre of its connection points; each link runs from node

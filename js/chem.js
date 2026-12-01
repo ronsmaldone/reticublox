@@ -29,6 +29,32 @@ export const GROUPS = {
   manual:  { label: 'Click atoms in the drawing', smarts: null, ext: 0.5 },
 };
 
+/**
+ * Where the magnets meet, for reticular blocks made from molecules and metal clusters: the extension (Å)
+ * past each linking group's point of extension, so that two partners' arms meet at the middle of
+ *   'bond'      one single bond beside the linkage (as in a model cut from a crystal): the carboxylate's
+ *               C–C(aryl) bond, the B–C bond beside a boron ring, the imine C=N, the metal–N bond;
+ *   'synthesis' the bond(s) made when the framework forms: carboxylate O–metal, the B–O bonds of a boronate
+ *               ester (between the O pair and the B), the imine C=N, the metal–N bond.
+ * Typical bond lengths: C–C 1.50, B–C 1.56, C=N 1.28, M–N 2.0; carboxylate O pair 0.58 Å out from its C, and the
+ * metals about 0.82 Å further (M–O ≈ 2.0 Å, bridging); a boronate ester's O pair 0.77 Å from its B.
+ */
+const JOINT_EXT = {
+  cho: { bond: 0.64, synthesis: 0.64 }, nh2: { bond: 0.64, synthesis: 0.64 },
+  cooh: { bond: -0.75, synthesis: 1.40 },
+  boronic: { bond: -0.78, synthesis: 0.385 }, catechol: { bond: 1.55, synthesis: 0.385 },
+  azole: { bond: 1.0, synthesis: 1.0 }, pyridyl: { bond: 1.0, synthesis: 1.0 }, nitrile: { bond: 0.7, synthesis: 0.7 },
+};
+export const jointExt = (group, joint = 'bond') => JOINT_EXT[group]?.[joint] ?? GROUPS[group]?.ext ?? 0;
+/** The same for a metal-cluster block, whose arm length r runs to its carboxylate C (or to the N for Zn²⁺ in ZIF-8). */
+export const sbuJointExt = (key, joint = 'bond') => {
+  const s = SBUS[key];
+  if (!s) return 0;
+  if (s.to === 'N') return -1.0; // half of the Zn–N bond
+  if (s.to === 'C') return joint === 'synthesis' ? -1.40 : 0.75;
+  return 0;
+};
+
 export const PRESETS = {
   'Linkers (2-c)': {
     'Terephthalaldehyde (PDA-CHO)': 'O=Cc1ccc(C=O)cc1',
@@ -86,13 +112,13 @@ export const PRESET_LIST = Object.entries(PRESETS).flatMap(([group, m]) => {
 // carboxylate carbon (point of extension), Å. Values are approximate crystallographic distances.
 // `el` is the metal printed in molecular-model mode (see sbuCore).
 export const SBUS = {
-  'Cu₂/Zn₂ paddlewheel (4-c square)': { geom: 'square', r: 2.8, el: 'Cu' },
-  'Zn₄O(CO₂)₆ — MOF-5 (6-c octahedral)': { geom: 'octahedral', r: 3.2, el: 'Zn' },
-  'M₃O(CO₂)₆ trimer — MIL-88 (6-c trigonal prism)': { geom: 'trigonalPrism', r: 3.6, el: 'Fe' },
-  'Zr₆O₄(OH)₄(CO₂)₁₂ — UiO-66 (12-c cuboctahedral)': { geom: 'cuboctahedral', r: 4.5, el: 'Zr' },
-  'Zr₆ cluster, 8-c (cubic, e.g. NU-1000 type)': { geom: 'cubic', r: 4.5, el: 'Zr' },
+  'Cu₂/Zn₂ paddlewheel (4-c square)': { geom: 'square', r: 2.8, el: 'Cu', to: 'C' },
+  'Zn₄O(CO₂)₆ — MOF-5 (6-c octahedral)': { geom: 'octahedral', r: 3.2, el: 'Zn', to: 'C' },
+  'M₃O(CO₂)₆ trimer — MIL-88 (6-c trigonal prism)': { geom: 'trigonalPrism', r: 3.6, el: 'Fe', to: 'C' },
+  'Zr₆O₄(OH)₄(CO₂)₁₂ — UiO-66 (12-c cuboctahedral)': { geom: 'cuboctahedral', r: 4.5, el: 'Zr', to: 'C' },
+  'Zr₆ cluster, 8-c (cubic, e.g. NU-1000 type)': { geom: 'cubic', r: 4.5, el: 'Zr', to: 'C' },
   'Tetrahedral metal / C / Si centre (4-c)': { geom: 'tetrahedral', r: 1.6, el: 'Si' },
-  'Zn²⁺ tetrahedral — ZIF-8 (4-c, to imidazolate N)': { geom: 'tetrahedral', r: 2.0, el: 'Zn' },
+  'Zn²⁺ tetrahedral — ZIF-8 (4-c, to imidazolate N)': { geom: 'tetrahedral', r: 2.0, el: 'Zn', to: 'N' },
 };
 
 /**
