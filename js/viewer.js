@@ -40,7 +40,7 @@ export class Viewer {
     const d2 = new THREE.DirectionalLight(0xffffff, 0.6); d2.position.set(-2, 1, 1); this.scene.add(d2);
     this.content = new THREE.Group();
     this.scene.add(this.content);
-    // movies: the assembled model can be turned about its own centre (pivot); block views never are
+    // the model (assembled, or one block) can be turned about its own centre (pivot): Position buttons, movies
     this.modelQ = new THREE.Quaternion(); this.pivot = new THREE.Vector3(); this.isAssembly = false;
     this.ghosts = new THREE.Group(); // add-here markers while editing: not framed, not in saved images
     this.scene.add(this.ghosts);
@@ -175,7 +175,7 @@ export class Viewer {
       // thin blocks (molecular models) are mostly gaps: take the nearest block centre within ~28 px
       let best = null, bestD = 28;
       for (const c of this.pickCentres || []) {
-        const v = new THREE.Vector3(...c.pos).project(this.camera);
+        const v = new THREE.Vector3(...c.pos).applyMatrix4(this.content.matrixWorld).project(this.camera);
         if (v.z > 1) continue;
         const d = Math.hypot((v.x - ndc.x) * r.width / 2, (v.y - ndc.y) * r.height / 2);
         if (d < bestD) { bestD = d; best = c.pick; }
@@ -277,7 +277,8 @@ export class Viewer {
   }
 
   clear() {
-    this.content.quaternion.identity(); this.content.position.set(0, 0, 0); this.isAssembly = false;
+    for (const g of [this.content, this.ghosts]) { g.quaternion.identity(); g.position.set(0, 0, 0); }
+    this.isAssembly = false;
     this.pickCentres = [];
     this.blocks = []; this.buildSeq = null;
     this.labels = this.labels.filter(L => L.caption);
@@ -325,8 +326,10 @@ export class Viewer {
   }
   applyModelRotation() {
     if (!this.isAssembly) return;
-    this.content.quaternion.copy(this.modelQ);
-    this.content.position.copy(this.pivot).sub(this.pivot.clone().applyQuaternion(this.modelQ));
+    for (const g of [this.content, this.ghosts]) { // the add-here markers turn with the model
+      g.quaternion.copy(this.modelQ);
+      g.position.copy(this.pivot).sub(this.pivot.clone().applyQuaternion(this.modelQ));
+    }
   }
   /** Turn the model by deg degrees about the x, y or z axis (through its centre); returns the new rotation. */
   turnModel(axis, deg) {
@@ -424,6 +427,8 @@ export class Viewer {
     const box = new THREE.Box3().setFromObject(this.content);
     this.addGrid(Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 1.6, 0);
     this.frame(box, keepView);
+    box.getCenter(this.pivot); this.isAssembly = true; // turnable too
+    this.applyModelRotation();
   }
 
   /**
@@ -492,6 +497,15 @@ export class Viewer {
         const k = model.atoms.findIndex(a => a.p === from || v3.len(v3.sub(a.p, from)) < 1e-6);
         if (k >= 0) cutAt.set(k, { tip: at(arm.tip), dir: apply(R, arm.bdir || arm.dir) });
       }
+      // space-filling: every atom reaching past a magnet face is cut flat at the nearest one
+      if (model.fill) model.atoms.forEach((a, k) => {
+        let best = null, bd = a.r;
+        for (const arm of model.arms) {
+          const dir = arm.bdir || arm.dir, off = v3.sub(arm.tip, a.p), d = v3.dot(off, dir);
+          if (d < bd && v3.len(v3.sub(off, v3.mul(dir, d))) < a.r * 1.6 + 2) { bd = d; best = { tip: at(arm.tip), dir: apply(R, dir) }; }
+        }
+        if (best) cutAt.set(k, best);
+      });
       model.atoms.forEach((a, k) => {
         const r = Math.max(a.r, P.rodRadius), c = cutAt.get(k);
         if (c && v3.dot(v3.sub(c.tip, A[k]), c.dir) < r) ballCut(m, A[k], r, c.tip, c.dir); else ball(m, A[k], r);

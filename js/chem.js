@@ -598,7 +598,7 @@ export function moleculeModelSpec(mm, conns, cb, { group, ext = 0, scale, P, tar
     name, kind, polarity, hubRadius: 0, style: 'model',
     arms: tgt.map((d, i) => bondArm(conns[i], i) || ({ dir: d.map(clean), length: lengths[i], bulges: [] })),
     model: {
-      atoms, bonds, fittings: conns.map(c => (c.atoms ? c.atoms.map(k => idx.get(k)) : idx.get(c.atom))), minLen,
+      atoms, bonds, fittings: conns.map(c => (c.atoms ? c.atoms.map(k => idx.get(k)) : idx.get(c.atom))), minLen, k: scale,
       // how far each fitting's rod bends away from its net edge (degrees)
       bend: Math.round(Math.max(...tgt.flatMap((d, i) => connAtoms(conns[i]).map(k => {
         const A = atoms[idx.get(k)].p, F = v3.sub(v3.mul(d, lengths[i]), v3.mul(d, P.flareLength));
@@ -653,7 +653,7 @@ export function sbuModelSpec(key, { scale, P, polarity, ext = 0, dirs = null }) 
   return {
     name: key.split(' ')[0] + ' (model)', kind: 'node', polarity, hubRadius: P.hubRadius, style: 'model',
     arms: arms.map(d => ({ dir: d.map(clean), length: L, bulges: [] })),
-    model: { atoms, bonds: core.bonds, fittings, bend: 0, sbu: true },
+    model: { atoms, bonds: core.bonds, fittings, bend: 0, sbu: true, k: scale },
   };
 }
 

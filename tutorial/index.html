@@ -210,6 +210,7 @@
   <li><b>Turn:</b> drag with the mouse (or one finger on a touch screen).</li>
   <li><b>Zoom:</b> scroll, or pinch on a trackpad or touch screen.</li>
   <li><b>Move:</b> drag with the right mouse button (or two fingers on a touch screen).</li>
+  <li><b>Line it up exactly:</b> click <span class="ui">✥ Position</span>. <span class="ui">X</span>, <span class="ui">Y</span> or <span class="ui">Z</span> looks straight along that axis, centred on the model, and <span class="ui">−1°</span> / <span class="ui">+1°</span> turn the model about x, y or z one degree at a time (hold a button to keep turning). <span class="ui">Reset</span> puts it back as built. This only changes the view, not the parts to print.</li>
 </ul>
 <h3>One block, or the whole model</h3>
 <p>Click <span class="ui">Block</span>, or click any part in the <b>Parts to print</b> list, to see a single printable piece. Each arm ends in a pocket for a disc magnet, shown in lime green so it is easy to see where every magnet goes. The bar above the view gives the part's size, its number of magnets and roughly how much plastic it uses. Click <span class="ui">Assembled model</span> to go back to the whole framework.</p>
@@ -227,6 +228,7 @@
 <p><span class="advtag">Advanced tab</span> Click <span class="ui">🎨 Style</span> to change how the model looks:</p>
 <ul>
   <li><b>Colors:</b> pick a color set, or click a color square to choose your own color for each kind of block.</li>
+  <li><b>Atoms:</b> <span class="ui">Stick</span>, <span class="ui">Ball &amp; stick</span> or <span class="ui">Space-filling</span>, for every molecular model, on screen and in the files to print. Space-filling draws each atom at its van der Waals radius: it shows how the atoms fill space and how small the pores really are, but the pieces are solid and heavy. The same buttons are on Molecule and Metal cluster cards set to Molecular model, and under <span class="ui">Size and build</span> for a CIF.</li>
   <li><b>Color atoms by element:</b> shows molecular models in the usual chemistry colors (carbon dark gray, oxygen red, nitrogen blue). You can change any element's color.</li>
   <li><b>Finish:</b> matte, satin, glossy or metallic.</li>
   <li><b>Block shapes:</b> for example, a sphere instead of a hub with arms, or a straight rod instead of ring bulges.</li>
@@ -394,7 +396,8 @@
 <p><b>Discussion:</b> fewer magnets saves money, but what do students lose when pieces are fused? (They can no longer build the framework from its separate nodes and linkers.) A good compromise for a class: fuse each node with its linkers, then assemble the framework from those.</p>
 <h3>Download the files</h3>
 <ul>
-  <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.txt</code>. Each file name includes its magnet polarity.</li>
+  <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.xlsx</code>, a spreadsheet for Excel, Numbers or Google Sheets, and a session file (<code>.reticublox-session.json</code>) of the exact model. Open the session with <span class="ui">Session ▾ → Open a session file…</span>, in the browser or the Mac app, to see the model again while you build it. Each file name includes its magnet polarity.</li>
+  <li><span class="ui">⤓ Spreadsheet</span> (above the print list) downloads the assembly guide on its own. Its <b>Print list</b> sheet gives every print, its file, how many to print and how many N-out and S-out magnets it takes, with totals and two columns to tick off as you print and fit magnets. The other sheets cover magnets and polarity, the parts, and printing tips. <span class="ui">Copy</span> copies the print list so it pastes into a spreadsheet as columns.</li>
   <li><span class="ui">STL</span> next to a part downloads just that part.</li>
   <li><span class="ui">3MF</span> appears next to molecular models. It is a multicolor print, one part per element color, for PrusaSlicer, Bambu Studio or OrcaSlicer.</li>
 </ul>

@@ -5,10 +5,11 @@
 import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from './nets.js';
 import {
   initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
-  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius, buildColorBodies, elementColor, FITTING_COLOR, stackPosts,
+  makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadii, MODEL_STYLES, modelStyle, buildColorBodies, elementColor, FITTING_COLOR, stackPosts,
   buildFused, buildFusedColorBodies, fusedArms, fusedPairs, freeFuseCache,
 } from './geometry.js';
 import { write3MF } from './threemf.js';
+import { writeXLSX, ST } from './xlsx.js';
 import {
   initRDKit, GROUPS, PRESET_LIST, SBUS, sbuCN, jointExt, sbuJointExt, parseMolecule, findConnections, autoDetectGroup,
   moleculeToBlock, chemBlockToSpec, sbuToSpec, sbuModelSpec, moleculeModelSpec, prepare3D, moleculeFromGraph,
@@ -59,6 +60,7 @@ const state = {
   cifError: '',
   asmLook: store.get('asmLook', 'exact'),
   // layer stacking of 2D frameworks: magnets on posts above and below nodes and/or linkers
+  turn: store.get('turn', null), // the model's turn in the Model builder (Position panel); movies keep their own
   stack: { on: false, where: 'nodes', register: 'AA', slip: 8, angle: 0, spacing: 0, layers: 3, ...store.get('stack', {}) },
   style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', byElement: true, elementColors: {}, ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
@@ -70,7 +72,7 @@ const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('section', state.section); store.set('movie', state.movie); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); autosaveSoon(); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('section', state.section); store.set('movie', state.movie); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); store.set('turn', state.turn); autosaveSoon(); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -96,6 +98,21 @@ function restyle(spec) {
   if (spec.kind === 'node' && spec.hubRadius) spec.hubRadius = P.hubRadius;
   if (spec.kind === 'linker' && spec.hubRadius) spec.hubRadius = P.bulgeRadius;
   for (const a of spec.arms) for (const b of a.bulges) b.r = P.bulgeRadius;
+}
+const MSTYLE_HINT = {
+  stick: 'Stick: bonds as rods, atoms only rounded joints. The lightest, most open model.',
+  ballstick: 'Ball & stick: atom balls (the atom radius in Print settings) joined by bond rods.',
+  spacefill: 'Space-filling: each atom at its van der Waals radius, scaled like the model. Solid and heavy; atoms are cut flat where blocks meet.',
+};
+/** Stick / ball & stick / space-filling buttons for molecular models (attr: data-act in the builder, data-sa in the Style panel). */
+const modelStyleSeg = (attr = 'act') => `${attr === 'act' ? '<div class="lbl">Atoms</div>' : ''}<div class="seg small mstyle">${Object.entries(MODEL_STYLES).map(([v, l]) =>
+  `<button data-${attr}="mstyle" data-v="${v}" class="${modelStyle(state.P) === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+/** Change how every molecular model is drawn and printed; parts are rebuilt from the same specs. */
+function setModelStyle(v) {
+  if (!MODEL_STYLES[v] || modelStyle(state.P) === v) return;
+  state.P.modelStyle = v;
+  save(); renderWizard();
+  keepView = true; try { refreshView(); } finally { keepView = false; }
 }
 function meshFor(spec, key, inPlace = false) {
   const k = key + (inPlace ? '@' : '') + JSON.stringify(state.P);
@@ -490,7 +507,7 @@ function editor(key, r) {
     return `<label>Metal cluster<select data-field="sbu"><option value="">— choose a ${t.cn}-c cluster —</option>${opts}</select></label>
       <label>Arm directions<select data-field="sbuGeom"><option value="net" ${s.sbuGeom === 'net' ? 'selected' : ''}>Match the net (recommended)</option><option value="ideal" ${s.sbuGeom === 'ideal' ? 'selected' : ''}>Ideal cluster shape</option></select></label>
       ${s.sbu ? `<div class="lbl">Print as</div>
-      <div class="seg small"><button data-act="style" data-v="block" class="${s.sbuStyle === 'model' ? '' : 'on'}">Reticular block</button><button data-act="style" data-v="model" class="${s.sbuStyle === 'model' ? 'on' : ''}">Molecular model</button></div>` : ''}
+      <div class="seg small"><button data-act="style" data-v="block" class="${s.sbuStyle === 'model' ? '' : 'on'}">Reticular block</button><button data-act="style" data-v="model" class="${s.sbuStyle === 'model' ? 'on' : ''}">Molecular model</button></div>${s.sbuStyle === 'model' ? modelStyleSeg() : ''}` : ''}
       <p class="hint">${s.sbuStyle === 'model'
         ? 'The metal core (e.g. the Cu–Cu pair of a paddlewheel, Zn₄O, Zr₆) as atoms and bonds. Each magnet fitting stands for one carboxylate and forks from the metals it bridges; the carboxylate C and O atoms come with the linker. Best at 9–12 mm per Å.'
         : 'Arm length = cluster centre → carboxylate C, × scale. Short arms are lengthened to the printable minimum.'}</p>
@@ -513,7 +530,7 @@ function editor(key, r) {
     <div class="seg small"><button data-act="style" data-v="block" class="${isModel ? '' : 'on'}">Reticular block</button><button data-act="style" data-v="model" class="${isModel ? 'on' : ''}">Molecular model</button></div>
     <p class="hint">${isModel
       ? `The atoms and bonds as drawn (H left out), with a magnet fitting at each connection point standing in for the ${W.cls === 'mof' ? 'metal–carboxylate coordination bond' : 'new covalent (dynamic) bond'}. ${GROUPS[m.group]?.drop ? 'Atoms lost on bond formation are greyed out and not printed.' : ''} Best at 9–12 mm per Å.`
-      : 'Hub, arms and ring bulges: the shape of the molecule reduced to its topology.'}</p>`;
+      : 'Hub, arms and ring bulges: the shape of the molecule reduced to its topology.'}</p>${isModel ? modelStyleSeg() : ''}`;
   const info = cb && isModel && r.spec?.model ? `<table>
       <tr><th>Connections</th><td>${cb.n} magnet fittings${cb.autoGeometry ? ` · sp³ centre → ${cb.autoGeometry}` : ''}</td></tr>
       <tr><th>Printed</th><td>${r.spec.model.atoms.length} atoms, ${r.spec.model.bonds.length} bonds</td></tr>
@@ -748,6 +765,7 @@ $('#wizard').addEventListener('click', e => {
     case 'cifblock': state.cif.sel = +v; previewCif(+v); break;
     case 'cifbuild': buildCif(); break;
     case 'cifjoint': if (state.cif && v !== (state.cif.joint || 'bond')) recutCif(v); break;
+    case 'mstyle': setModelStyle(v); return;
     case 'style': {
       const s = slot(key);
       if (s.source === 'sbu') s.sbuStyle = v;
@@ -1227,6 +1245,8 @@ function renderCif() {
     ${fw.twoWays ? `<div class="lbl">Magnets meet at</div>
       <div class="seg small"><button data-act="cifjoint" data-v="bond" class="${(C.joint || 'bond') === 'bond' ? 'on' : ''}" title="Each link is cut at one single bond (a carboxylate's C–C, the B–C bond beside a boronate ester), so every bond length and angle in the model is the crystal's">Middle of a single bond</button><button data-act="cifjoint" data-v="synthesis" class="${C.joint === 'synthesis' ? 'on' : ''}" title="Each link is cut at the bonds made when the framework forms (carboxylate O–metal, the B–O bonds of a boronate ester); where a link has two such bonds they share one magnet">Bond made in synthesis</button></div>
       <p class="hint">${C.joint === 'synthesis' ? 'Cut at the bonds made when the framework forms: the linker keeps its whole carboxylate (or the boronate ester stays split between its catechol and boron). Two bonds in one link share a magnet, so they bend a little where they meet.' : 'Cut at one single bond beside each linkage, so the model is exact: every bond length and angle is the crystal’s.'}</p>` : ''}
+    ${modelStyleSeg()}
+    <p class="hint">${MSTYLE_HINT[modelStyle(state.P)]}</p>
     <div class="scale-row">Model scale <input type="number" data-act="cifscale" value="${C.scale}" min="1" step="0.5"> mm per Å</div>
     ${fw.crystalNet ? `<p class="hint">Molecules at ${C.scale} mm per Å; the framework itself (block positions and arms) is the crystal scaled by ${fmt(cifArmScale(), 1)} mm per Å${cifArmScale() > C.scale ? ', a little more so every magnet fitting clears its atoms' : ''}.</p>`
       : E ? `<p class="hint">Node centre to node centre: ${fmt(E, 0)} mm. Molecular models print best at 9–12 mm per Å; lower it for smaller pieces.</p>` : ''}
@@ -1524,7 +1544,11 @@ $('#dlAll').addEventListener('click', async () => {
       for (const b of colorBodiesFor(p.spec, 'part' + p.id)) zip.file(`${base}_colors/${safeName(bodyName(b))}.stl`, meshToSTL(b.positions, `${p.spec.name} ${bodyName(b)}`));
     }
   }
-  zip.file('ASSEMBLY_GUIDE.txt', assemblyGuide());
+  zip.file('ASSEMBLY_GUIDE.xlsx', await assemblyWorkbook());
+  // the session: Session ▾ → Open a session file… brings back this exact model, for reference while building
+  save(); // the session is read from what is saved
+  const name = modelName();
+  zip.file(`${safeName(name).replace(/^_+|_+$/g, '')}.reticublox-session.json`, JSON.stringify(makeSession(name)));
   downloadBlob(await zip.generateAsync({ type: 'blob' }), 'reticublox_parts.zip');
   status('Ready');
 });
@@ -1579,7 +1603,7 @@ function printList(separate = false) {
 function renderPrintList() {
   const el = $('#bom'), L = printList();
   if (!L || !L.rows.length) { el.innerHTML = ''; fillPartCounts(null); return; }
-  el.innerHTML = `<div class="bomhead"><b>To build the model on screen</b><button class="ghost small" id="copyList" title="Copy this list as text">Copy</button></div>
+  el.innerHTML = `<div class="bomhead"><b>To build the model on screen</b><span><button class="ghost small" id="copyList" title="Copy this list, to paste into a spreadsheet">Copy</button> <button class="ghost small" id="dlGuide" title="Download the assembly guide as a spreadsheet (.xlsx): print list with tick boxes, magnets and polarity, parts, printing tips">⤓ Spreadsheet</button></span></div>
     <span class="hint">${L.scope}</span>
     <table><tr><th>Print</th><th>Pole</th><th class="num">Magnets each</th><th class="num">Number</th></tr>
     ${L.rows.map(r => `<tr><td>${esc(r.part.spec.name)}</td><td>${r.poles ? poleTags(r.poles) : polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
@@ -1598,12 +1622,16 @@ function fillPartCounts(L) {
 }
 function printListText() {
   const L = printList(); if (!L) return '';
-  const w = Math.max(...L.rows.map(r => r.part.spec.name.length), 14);
-  return [`Reticublox print list (${L.scope})`, '',
-    ...L.rows.map(r => `${r.part.spec.name.padEnd(w)}  ${r.poles ? `${r.poles.N} N-out + ${r.poles.S} S-out` : `${r.pol}-out`}  ${String(r.magnets).padStart(2)} magnets each  x ${r.count}`),
-    '', `${'Prints in all'.padEnd(w)}  ${L.prints}`, `${'Magnets in all'.padEnd(w)}  ${L.magnets}`].join('\n');
+  // tab-separated: pastes into a spreadsheet as columns, and reads as a table in a text editor
+  return [`Reticublox print list (${L.scope})`, '', ['Print', 'Pole', 'Magnets each', 'Number'].join('\t'),
+    ...L.rows.map(r => [r.part.spec.name, r.poles ? `${r.poles.N} N-out + ${r.poles.S} S-out` : `${r.pol}-out`, r.magnets, r.count].join('\t')),
+    '', `Prints in all\t\t\t${L.prints}`, `Magnets in all\t\t\t${L.magnets}`].join('\n');
 }
 $('#bom').addEventListener('click', async e => {
+  if (e.target.id === 'dlGuide') {
+    downloadBlob(await assemblyWorkbook(), `${safeName(modelName()).replace(/^_+|_+$/g, '')}_assembly_guide.xlsx`);
+    return;
+  }
   if (e.target.id !== 'copyList') return;
   try { await navigator.clipboard.writeText(printListText()); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); }
   catch { e.target.textContent = 'Copy failed'; }
@@ -1611,8 +1639,8 @@ $('#bom').addEventListener('click', async e => {
 
 /** What the assembly preview needs to draw a molecular model: atoms, bonds, and each arm's atom + tip. */
 const modelLook = spec => spec.model ? {
-  atoms: spec.model.atoms.map(a => ({ p: a.p, r: atomRadius(a.el, state.P) })),
-  bonds: spec.model.bonds,
+  atoms: (r => spec.model.atoms.map((a, i) => ({ p: a.p, r: r[i] })))(atomRadii(spec.model, state.P)),
+  bonds: spec.model.bonds, fill: modelStyle(state.P) === 'spacefill',
   arms: spec.arms.map((a, k) => ({ dir: a.netDir || a.dir, bdir: a.dir, bond: !!a.bond, from: [].concat(spec.model.fittings[k]).map(i => spec.model.atoms[i].p), tip: armTip(a) })),
 } : null;
 /** Centre → magnet face distance of an arm (arms of crystal pieces start at their atom, not the centre). */
@@ -2027,27 +2055,89 @@ $('#editBar').addEventListener('click', e => {
   save(); redrawKeep();
 });
 
-function assemblyGuide() {
-  const P = state.P;
-  return [
-    'RETICUBLOX — assembly guide', '',
-    state.asm ? `Framework: ${state.builder === 'cif' && state.cif ? `from ${state.cif.name}.cif, ` : CLS[W.cls] ? CLS[W.cls] + ' ' : ''}${net(state.asm.net).dim}D, ${state.asm.net === 'cif' ? `${state.cif?.fw?.libNet ? `net ${state.cif.fw.libNet.replace('_t', '')}, ` : ''}blocks placed as in the crystal, ${state.asm.k} mm per Å` : `net ${state.asm.net.replace('_t', '')} (${NETS[state.asm.net].title}, ${NETS[state.asm.net].sg})`}` : '',
-    `Magnets: ${P.magnetDiameter} x ${P.magnetThickness} mm discs (pocket ${(P.magnetDiameter + 2 * P.clearance).toFixed(2)} x ${(P.magnetThickness + P.clearance).toFixed(2)} mm).`, '',
-    'POLARITY (important):',
-    '  "N out": insert every magnet with its NORTH pole facing outwards. "S out": SOUTH pole outwards.',
-    '  "N & S out": print this block twice as often as one color class and fill half with N-out, half with S-out',
-    '  magnets (counts in the bill of materials). Tip: stack all magnets in one column and mark the exposed face.',
-    '  Press-fit, or add a drop of CA glue.', '',
-    'PRINTING: no piece has a flat side. Linkers print standing on one magnet end; planar blocks and flat molecular models lie flat (use a brim); 3D pieces print with tree supports.',
-    '  Molecular models: the magnet fittings stand for the bonds formed on assembly (imine, boronate, metal-carboxylate...).', '',
-    ...(fusePlanNow ? ['FUSED PRINTS (Simplify prints: ' + FUSE_MODES[fuseMode()].label.toLowerCase() + '):',
-      '  Blocks are printed together as one piece; where they meet inside a print the joint is solid. Each magnet',
-      `  keeps the pole of the block it is on: ${state.asm?.linker ? 'on a node arm N out, at the end of a linker S out' : 'dark nodes N out, light nodes S out'}.`,
-      ...fusePlanNow.types.filter(T => !T.single).map(T => `  - Print ${T.letter}: ${T.desc}, ${T.size.map(x => fmt(x, 0)).join(' x ')} mm, ${T.poles.N} N-out + ${T.poles.S} S-out magnets, print ${T.count}`),
-      '  Big 3D pieces need supports (tree supports work well).', ''] : []),
-    'PARTS:', ...state.parts.map(p => `  - ${p.spec.name} [${p.spec.kind}, ${p.spec.arms.length} arms, ${p.spec.polarity}-out] ${describeArms(p.spec)}`),
-    ...($('#bom').innerText ? ['', 'BILL OF MATERIALS:', $('#bom').innerText] : []),
-  ].join('\n');
+/** The model's name, for file names. */
+const modelName = () => { const a = state.asm; return a ? (a.net === 'cif' && state.cif ? state.cif.name : a.title || a.net.replace('_t', '')) : 'reticublox'; };
+/** What was built, in one line (for the guide). */
+function frameworkLine() {
+  const a = state.asm; if (!a) return '';
+  return `${state.builder === 'cif' && state.cif ? `from ${state.cif.name}.cif, ` : CLS[W.cls] ? CLS[W.cls] + ' ' : ''}${net(a.net).dim}D, ${a.net === 'cif' ? `${state.cif?.fw?.libNet ? `net ${state.cif.fw.libNet.replace('_t', '')}, ` : ''}blocks placed as in the crystal, ${a.k} mm per Å` : `net ${a.net.replace('_t', '')} (${NETS[a.net].title}, ${NETS[a.net].sg})`}`;
+}
+const PLA = vol => Math.round(vol / 1000 * 1.24);
+/** The assembly guide as a spreadsheet: print list (with a tick column), magnets and polarity, parts, printing tips. */
+async function assemblyWorkbook() {
+  const P = state.P, L = printList(), F = fusePlanNow, a = state.asm;
+  const title = a ? (a.net === 'cif' && state.cif ? state.cif.name : a.title || `${a.net.replace('_t', '')} net`) : 'Reticublox';
+  const H = t => ({ v: t, s: ST.head }), B = t => ({ v: t, s: ST.bold }), Wr = t => ({ v: t, s: ST.wrap }), N = t => ({ v: t, s: ST.note });
+  const sizeOf = m => m.bbox ? [0, 1, 2].map(i => Math.round(m.bbox.max[i] - m.bbox.min[i])).join(' × ') : '';
+  const sheets = [];
+
+  // 1 · Print list: what to print, how many, which way the magnets go
+  const rows = [[{ v: `${title} — print list`, s: ST.title }], [frameworkLine()], [L ? `To build the model on screen: ${L.scope}` : 'Build the model to get a print list.'], []];
+  const head = ['Print', 'File', 'Magnets each', 'N-out each', 'S-out each', 'Number to print', 'Magnets in all', 'N-out in all', 'S-out in all', 'Size (mm)', 'PLA each (g)', 'Printed ✓', 'Magnets in ✓'];
+  rows.push(head.map(H));
+  const first = rows.length + 1;
+  for (const r of L?.rows || []) {
+    const T = r.type, part = T ? (T.single ? T.part : null) : r.part, mesh = T ? T.mesh : meshFor(part.spec, 'part' + part.id);
+    const nN = r.poles ? r.poles.N : r.pol === 'N' ? r.magnets : 0, nS = r.poles ? r.poles.S : r.pol === 'S' ? r.magnets : 0;
+    const k = rows.length + 1;
+    rows.push([Wr(r.part.spec.name), part ? fileName(part) : `fused/${fusedFile(T)}`, r.magnets, nN, nS, r.count,
+      { f: `C${k}*F${k}`, v: r.magnets * r.count }, { f: `D${k}*F${k}`, v: nN * r.count }, { f: `E${k}*F${k}`, v: nS * r.count },
+      sizeOf(mesh), mesh.volume ? PLA(mesh.volume) : '', '', '']);
+  }
+  const last = rows.length;
+  if (L?.rows.length) {
+    const sum = c => ({ f: `SUM(${c}${first}:${c}${last})`, v: 0, s: ST.total });
+    const tot = { v: 'In all', s: ST.total };
+    const r = [tot, { v: '', s: ST.total }, { v: '', s: ST.total }, { v: '', s: ST.total }, { v: '', s: ST.total }, sum('F'), sum('G'), sum('H'), sum('I'), { v: '', s: ST.total },
+      { f: `SUMPRODUCT(F${first}:F${last},K${first}:K${last})`, v: 0, s: ST.total }];
+    // cached values, so viewers that don't recalculate still show the totals
+    const vals = L.rows.map(x => [x.count, x.count * x.magnets, x.count * (x.poles ? x.poles.N : x.pol === 'N' ? x.magnets : 0), x.count * (x.poles ? x.poles.S : x.pol === 'S' ? x.magnets : 0)]);
+    [5, 6, 7, 8].forEach((c, i) => { r[c].v = vals.reduce((n, v) => n + v[i], 0); });
+    r[10].v = rows.slice(first - 1, last).reduce((n, x) => n + (typeof x[10] === 'number' ? x[10] * x[5] : 0), 0);
+    rows.push(r, []);
+    rows.push([N('N-out: the magnet\'s north pole faces outwards; S-out: the south pole. Tick the last two columns as you go.')]);
+  }
+  sheets.push({ name: 'Print list', cols: [38, 34, 9, 9, 9, 10, 10, 10, 10, 14, 10, 9, 11], rows, freeze: 5, merge: ['A1:M1', 'A2:M2', 'A3:M3', `A${rows.length}:M${rows.length}`] });
+
+  // 2 · Magnets and polarity
+  const sep = L?.sep || L;
+  const mag = [[{ v: 'Magnets and polarity', s: ST.title }], [],
+    [H('Setting'), H('Value')],
+    [B('Magnet'), `${P.magnetDiameter} × ${P.magnetThickness} mm disc`],
+    [B('Pocket'), `${(P.magnetDiameter + 2 * P.clearance).toFixed(2)} × ${(P.magnetThickness + P.clearance).toFixed(2)} mm (press-fit, or a drop of CA glue)`],
+    [B('Magnets needed'), L ? L.magnets : ''],
+    ...(F && sep ? [[B('Without Simplify prints'), `${sep.magnets} magnets, ${sep.prints} prints`]] : []),
+    [], [H('Step'), H('How to set the magnets')],
+    [1, Wr('Stack all the magnets in one column; they line up north to south. Mark the exposed face of the top magnet with a pen: every magnet in the stack has that same pole facing up.')],
+    [2, Wr('"N-out": push the magnet in with its NORTH pole facing outwards. "S-out": SOUTH pole outwards. The Print list says how many of each every print needs.')],
+    [3, Wr(a?.linker ? 'Every node arm is N-out and every linker end is S-out, so nodes only stick to linkers.' : 'Nodes alternate: dark nodes (in the preview) are N-out, light nodes S-out, so every node sticks to its neighbours.')],
+    [4, Wr('Test a few pieces before filling them all: two pieces that should join must attract, not push apart.')],
+    ...(state.asm?.stack ? [[5, Wr('Stacking posts: top magnet N-out, bottom S-out, so layers stack the same way up.')]] : []),
+    ...(F ? [[state.asm?.stack ? 6 : 5, Wr('Fused prints: each magnet keeps the pole of the block it is on (the N-out and S-out columns of the Print list).')]] : []),
+  ];
+  sheets.push({ name: 'Magnets', cols: [24, 90], rows: mag, merge: ['A1:B1'] });
+
+  // 3 · Parts: each block design, and the fused prints
+  const parts = [[{ v: 'Parts', s: ST.title }], [], ['Part', 'Kind', 'Magnets', 'Pole', 'Arms', 'File'].map(H),
+    ...state.parts.map(p => [Wr(p.spec.name), p.spec.kind, p.spec.arms.length + (p.spec.stack?.posts.length || 0), p.spec.polarity === 'N+S' ? 'N & S out' : `${p.spec.polarity} out`, describeArms(p.spec), fileName(p)])];
+  if (F) {
+    parts.push([], [B(`Fused prints (Simplify prints: ${FUSE_MODES[fuseMode()].label.toLowerCase()})`)], ['Print', 'Contains', 'N-out magnets', 'S-out magnets', 'Size (mm)', 'File', 'Number to print'].map(H));
+    for (const T of F.types.filter(T => !T.single)) parts.push([`Print ${T.letter}`, T.desc, T.poles.N, T.poles.S, T.size.map(x => Math.round(x)).join(' × '), `fused/${fusedFile(T)}`, T.count]);
+    parts.push([N('Blocks in a fused print are one piece: where they meet inside the print the joint is solid, with no magnet.')]);
+  }
+  sheets.push({ name: 'Parts', cols: [38, 22, 14, 14, 22, 40, 14], rows: parts, merge: ['A1:F1'] });
+
+  // 4 · Printing tips
+  const tips = [[{ v: 'Printing', s: ST.title }], [], [H('Piece'), H('How to print it')],
+    [B('Linkers'), Wr('Stand on one magnet end. Round all over: no supports.')],
+    [B('Flat blocks and flat molecular models'), Wr('Lie flat on their round underside. Use a brim; the magnet fittings point level or upwards.')],
+    [B('3D blocks, molecular models, fused prints'), Wr('Print with supports (tree supports work well).')],
+    [B('Molecular models'), Wr('The magnet fittings stand for the bonds formed on assembly (imine, boronate, metal–carboxylate…). For several colors, print the _multicolor.3mf file.')],
+    [B('Files'), Wr('Every STL is in millimetres. Pieces in the Print list are named after their file.')],
+    [B('Session file'), Wr('The .reticublox-session.json file in the ZIP is this exact model. Open it in Reticublox (browser or Mac app) with Session ▾ → Open a session file… to see it again while you build.')],
+  ];
+  sheets.push({ name: 'Printing', cols: [38, 90], rows: tips, merge: ['A1:B1'] });
+  return writeXLSX(sheets);
 }
 
 // ---------------- print settings ----------------
@@ -2159,7 +2249,8 @@ function atomSection() {
   if (!els.length) return '';
   const keys = [...els, 'fittings'];
   const n = new Set(keys.map(elColorOf)).size;
-  return `<h4>Atoms · multicolor printing</h4>
+  return `<h4>Atoms</h4>${modelStyleSeg('sa')}<p class="hint">${MSTYLE_HINT[modelStyle(state.P)]}</p>
+    <h4>Multicolor printing</h4>
     <label class="crow"><input type="checkbox" data-sa="byel" ${state.style.byElement ? 'checked' : ''}><span>Color atoms by element</span></label>
     ${keys.map(k => `<label class="crow"><input type="color" data-el="${k}" value="${elColorOf(k)}"><span>${k === 'fittings' ? 'Magnet fittings' : k}</span></label>`).join('')}
     ${Object.keys(state.style.elementColors).length ? '<button class="ghost small" data-sa="resetel">Reset element colors</button>' : ''}
@@ -2203,6 +2294,7 @@ $('#stylePanel').addEventListener('click', e => {
     case 'resetel': state.style.elementColors = {}; break;
     case 'shape': restyleShape(b.dataset.k, v); return;
     case 'flange': restyleFlange(b.dataset.k, v === 'flanged'); return;
+    case 'mstyle': setModelStyle(v); renderStylePanel(); return;
     default: return;
   }
   save(); keepView = true; try { refreshView(); } finally { keepView = false; }
@@ -2254,7 +2346,11 @@ function applyMovieLabels() {
   if (state.section !== 'movies' || !state.asm || state.view !== 'assembly') { viewer.setLabels([]); return; }
   viewer.setLabels(M().labels.map(l => ({ ...l, text: l.text ? (l.sub !== false ? subscripts(l.text) : l.text) : '' })), blockName);
 }
-const anglesText = () => { const [x, y, z] = viewer ? viewer.modelAngles() : [0, 0, 0]; return `Model turned: x ${x}°, y ${y}°, z ${z}°. Saved views (start, Fly to view) include this turn.`; };
+/** Look along / ±1° turn buttons, shared by the Movies tab (data-mv…) and the builder's Position panel (data-pp…). */
+const turnControls = (mv, idAngles) => `<div class="row"><span class="hint">Look along</span>${['x', 'y', 'z'].map(a => `<button class="ghost small" data-${mv}="axis" data-a="${a}" title="Look straight along the ${a} axis, centred on the model (the model as built)">${a.toUpperCase()}</button>`).join('')}<button class="ghost small" data-${mv}="unturn" title="Undo the turns below">Reset</button></div>
+      <table>${['x', 'y', 'z'].map(a => `<tr><th>${a.toUpperCase()}</th><td><button class="ghost small" data-${mv}rot="${a}" data-d="-1" title="Turn the model −1° about ${a} (hold to keep turning)">−1°</button><button class="ghost small" data-${mv}rot="${a}" data-d="1" title="Turn the model +1° about ${a} (hold to keep turning)">+1°</button></td></tr>`).join('')}</table>
+      <p class="hint" id="${idAngles}">${anglesText()}</p>`;
+const anglesText = (movie = state.section === 'movies') => { const [x, y, z] = viewer ? viewer.modelAngles() : [0, 0, 0]; return `Model turned: x ${x}°, y ${y}°, z ${z}°.${movie ? ' Saved views (start, Fly to view) include this turn.' : ''}`; };
 function stopMovie() { if (movieStop) { const f = movieStop; movieStop = null; f(); } }
 function moviePanel() {
   const m = M(), L = movieLength(m), fmt = recordFormat();
@@ -2276,9 +2372,7 @@ function moviePanel() {
     ${state.asm ? '' : `<div class="simplecif">There's no model yet. Build one, or load a demo, in the Model builder.<br><button class="ghost small" data-mv="builder">← Model builder</button></div>`}
     <div class="lbl">Position the model</div>
     <div class="mvpos">
-      <div class="row"><span class="hint">Look along</span>${['x', 'y', 'z'].map(a => `<button class="ghost small" data-mv="axis" data-a="${a}" title="Look straight along the ${a} axis, centred on the model (the model as built)">${a.toUpperCase()}</button>`).join('')}<button class="ghost small" data-mv="unturn" title="Undo the turns below">Reset</button></div>
-      <table>${['x', 'y', 'z'].map(a => `<tr><th>${a.toUpperCase()}</th><td><button class="ghost small" data-mvrot="${a}" data-d="-1" title="Turn the model −1° about ${a} (hold to keep turning)">−1°</button><button class="ghost small" data-mvrot="${a}" data-d="1" title="Turn the model +1° about ${a} (hold to keep turning)">+1°</button></td></tr>`).join('')}</table>
-      <p class="hint" id="mvAngles">${anglesText()}</p>
+      ${turnControls('mv', 'mvAngles')}
     </div>
     <div class="lbl">Start</div>
     <div class="row"><button class="ghost small" data-mv="start">Start from the view on screen</button>${m.start ? '<button class="ghost small" data-mv="unstart" title="Start from whatever view is on screen when the movie plays">✕ Clear</button>' : ''}</div>
@@ -2393,18 +2487,42 @@ $('#wizard').addEventListener('click', e => {
   save(); renderWizard(); applyMovieLabels();
 });
 // ±1° turns: press once for one degree, hold to keep turning (no re-render, so the button stays under the finger)
-{
+function holdToTurn(host, attr, ok, setRot, anglesId) {
   let timer = null;
-  const turn = b => { M().rot = viewer.turnModel(b.dataset.mvrot, +b.dataset.d); const el = $('#mvAngles'); if (el) el.textContent = anglesText(); };
+  const turn = b => { setRot(viewer.turnModel(b.dataset[attr], +b.dataset.d)); const el = $('#' + anglesId); if (el) el.textContent = anglesText(); };
   const end = () => { if (timer) { clearTimeout(timer); clearInterval(timer); timer = null; save(); } };
-  $('#wizard').addEventListener('pointerdown', e => {
-    const b = e.target.closest('[data-mvrot]'); if (!b || state.section !== 'movies' || movieStop) return;
+  const sel = `[data-${attr.replace(/rot$/, '')}rot]`;
+  host.addEventListener('pointerdown', e => {
+    const b = e.target.closest(sel); if (!b || !ok()) return;
     e.preventDefault(); end(); turn(b);
     timer = setTimeout(() => { timer = setInterval(() => turn(b), 50); }, 400);
   });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('#wizard').addEventListener(ev, end);
-  $('#wizard').addEventListener('keydown', e => { const b = e.target.closest?.('[data-mvrot]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); turn(b); save(); } });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) host.addEventListener(ev, end);
+  host.addEventListener('keydown', e => { const b = e.target.closest?.(sel); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); turn(b); save(); } });
 }
+holdToTurn($('#wizard'), 'mvrot', () => state.section === 'movies' && !movieStop, q => { M().rot = q; }, 'mvAngles');
+
+// ---------------- Position panel (Model builder): turn the model, or look along an axis ----------------
+function renderPosPanel() {
+  const el = $('#posPanel'); if (!el) return;
+  $('#posBtn').classList.toggle('on', !el.hidden);
+  if (el.hidden) return;
+  el.innerHTML = `<header><b>Position the model</b><button class="ghost" data-pp="close" title="Close">✕</button></header>
+    <div class="mvpos bare">${turnControls('pp', 'ppAngles')}</div>
+    <p class="hint">Turns the model on screen only; the parts to print don't change. Saved images use this view.</p>`;
+}
+$('#posBtn').addEventListener('click', () => { $('#posPanel').hidden = !$('#posPanel').hidden; renderPosPanel(); });
+$('#posPanel').addEventListener('click', e => {
+  const b = e.target.closest('[data-pp]'); if (!b) return;
+  switch (b.dataset.pp) {
+    case 'close': $('#posPanel').hidden = true; break;
+    case 'axis': viewer.lookAlong(b.dataset.a); state.turn = null; break;
+    case 'unturn': viewer.setModelRotation(null); state.turn = null; break;
+    default: return;
+  }
+  save(); renderPosPanel();
+});
+holdToTurn($('#posPanel'), 'pprot', () => state.section !== 'movies', q => { state.turn = q; }, 'ppAngles');
 // label fields: text updates as you type; the rest on change
 const labelField = (el, final) => {
   const [i, k] = el.dataset.mvl.split('.'), l = M().labels[+i]; if (!l) return;
@@ -2442,7 +2560,7 @@ function askText(label, value = '', ok = 'Save') {
 // plus the camera. Opening one puts it in place of the current work and reloads the page, which rebuilds
 // everything the way it does at start-up. This browser keeps a history: each visit is autosaved (the last
 // AUTO_KEEP visits), and sessions saved by name stay until they are deleted.
-const SESSION_KEYS = ['parts', 'print', 'asm', 'wiz', 'builder', 'ui', 'section', 'movie', 'cif', 'asmLook', 'stack', 'style', 'projection', 'imgFmt', 'imgScale', 'rcsrNets'];
+const SESSION_KEYS = ['parts', 'print', 'asm', 'wiz', 'builder', 'ui', 'section', 'movie', 'cif', 'asmLook', 'stack', 'style', 'projection', 'imgFmt', 'imgScale', 'rcsrNets', 'turn'];
 const AUTO_KEEP = 10;
 const visitId = 'auto-' + Date.now().toString(36);
 function sessionSummary() {
@@ -2580,7 +2698,9 @@ function applyUi() {
   document.body.classList.toggle('movies', movies);
   $$('#section button').forEach(b => { const on = b.dataset.s === state.section; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (movies) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; if (state.asm) state.view = 'assembly'; }
-  viewer.setModelRotation(movies ? state.movie.rot || null : null); // the model's turn (movies only)
+  viewer.setModelRotation((movies ? state.movie.rot : state.turn) || null); // the movie's turn, or the builder's (Position panel)
+  if (movies) $('#posPanel').hidden = true;
+  renderPosPanel();
   if (!movies) { labelPicking = false; viewer.onBlockPick = null; }
   applyMovieLabels();
   document.body.classList.toggle('simple', simple);

@@ -34,6 +34,7 @@ export const DEFAULT_PRINT = {
   magnetThickness: 3.0,// mm
   clearance: 0.15,     // mm added to pocket radius and depth
   atomRadius: 5.5,     // mm, atom spheres in molecular models (bonds use the rod radius)
+  modelStyle: 'ballstick', // molecular models: 'stick' | 'ballstick' | 'spacefill'
   segments: 64,
 };
 
@@ -59,7 +60,7 @@ export function checkSpec(spec, P) {
   if (spec.shape === 'sphere' || (spec.shape === 'straight' && !spec.flanged)) {
     // no thin rods or flares to check
   } else if (spec.model) {
-    spec.arms.forEach((a, i) => {
+    if (modelStyle(P) === 'ballstick') spec.arms.forEach((a, i) => {
       if (a.bond) return; // a bond joint is the bond itself
       for (const A of fitAtoms(spec.model, i)) {
         const f = v3.len(v3.sub(armTip(a, a.length - P.flareLength), A.p));
@@ -68,7 +69,8 @@ export function checkSpec(spec, P) {
     });
     const { atoms, bonds } = spec.model;
     const minBond = Math.min(...bonds.map(([i, j]) => v3.len(v3.sub(atoms[i].p, atoms[j].p))));
-    if (bonds.length && minBond < 2 * (P.atomRadius ?? 5.5) + 1)
+    if (modelStyle(P) === 'spacefill') w.push('Space-filling model: atoms are drawn at their van der Waals radii, so the piece is solid and heavy. Cut flat where blocks meet.');
+    else if (modelStyle(P) === 'ballstick' && bonds.length && minBond < 2 * (P.atomRadius ?? 5.5) + 1)
       w.push(`Atoms touch (bonds ${minBond.toFixed(1)} mm long): rings print nearly closed. Molecular models look best at 9–12 mm per Å, or use a smaller atom radius.`);
   } else spec.arms.forEach((a, i) => {
     const straight = a.length - P.flareLength;
@@ -117,8 +119,36 @@ export const straightRadius = P => Math.max(P.rodRadius, P.magnetDiameter / 2 + 
 /** Atoms a fitting starts from: one connection atom, or several metals bridged by one carboxylate. */
 export const fitAtoms = (model, k) => [].concat(model.fittings[k]).map(i => model.atoms[i]);
 
-/** Atom sphere radius in molecular models: second-row atoms at the set size, heavier ones a bit larger. */
+/** Atom sphere radius in molecular models: second-row atoms at the set size, heavier ones a bit larger.
+ *  This is the ball-and-stick size; it also sets how far magnet fittings stand off their atoms. */
 export const atomRadius = (el, P) => (P.atomRadius ?? 5.5) * (['C', 'N', 'O', 'B', 'F', 'H'].includes(el) ? 1 : 1.15);
+
+/** How molecular models are drawn and printed: stick, ball and stick, or space-filling. */
+export const MODEL_STYLES = { stick: 'Stick', ballstick: 'Ball & stick', spacefill: 'Space-filling' };
+export const modelStyle = P => (MODEL_STYLES[P.modelStyle] ? P.modelStyle : 'ballstick');
+/** Van der Waals radii (Å; Bondi, Alvarez for metals), for space-filling models. */
+const VDW = {
+  H: 1.2, B: 1.92, C: 1.7, N: 1.55, O: 1.52, F: 1.47, Si: 2.1, P: 1.8, S: 1.8, Cl: 1.75, Br: 1.85, I: 1.98, Se: 1.9,
+  Li: 1.82, Na: 2.27, K: 2.75, Mg: 1.73, Ca: 2.31, Al: 1.84, Ga: 1.87, In: 1.93, Sn: 2.17,
+  Ti: 2.0, V: 2.0, Cr: 2.0, Mn: 2.0, Fe: 2.0, Co: 2.0, Ni: 1.63, Cu: 1.4, Zn: 1.39, Zr: 2.0, Hf: 2.0, Cd: 1.58, Ag: 1.72, Pd: 1.63, Pt: 1.75, Au: 1.66,
+};
+const kCache = new WeakMap();
+/** A model's scale in mm per Å: stored when it was made, else judged from its bonds (typical 1.45 Å). */
+export function modelScale(model) {
+  if (model.k) return model.k;
+  if (kCache.has(model)) return kCache.get(model);
+  const L = model.bonds.map(([i, j]) => v3.len(v3.sub(model.atoms[i].p, model.atoms[j].p))).sort((a, b) => a - b);
+  const k = L.length ? L[L.length >> 1] / 1.45 : 10;
+  kCache.set(model, k);
+  return k;
+}
+/** Printed radius of each atom of a molecular model, in the set style. */
+export function atomRadii(model, P) {
+  const st = modelStyle(P);
+  if (st === 'stick') return model.atoms.map(() => P.rodRadius);
+  if (st === 'spacefill') { const k = modelScale(model); return model.atoms.map(a => Math.max(P.rodRadius, (VDW[a.el] ?? 2) * k)); }
+  return model.atoms.map(a => Math.max(atomRadius(a.el, P), P.rodRadius));
+}
 
 /** Build the printable solid. Returns a Manifold (caller owns it). */
 /** The printable solid. inPlace: keep it in the spec's frame (centre at the origin, arms along their
@@ -160,9 +190,9 @@ export function buildSolid(spec, P, { inPlace = false } = {}) {
 /** Molecular model: atom spheres, bond rods, and a rod + flare from each connection atom to its arm tip. */
 function buildModelParts(spec, P, parts, seg, flareR) {
   const { Manifold } = wasm;
-  const { atoms, bonds } = spec.model;
-  const aseg = Math.max(24, Math.round(seg * 0.75));
-  for (const a of atoms) parts.push(Manifold.sphere(Math.max(atomRadius(a.el, P), P.rodRadius), aseg).translate(a.p));
+  const { atoms, bonds } = spec.model, rad = atomRadii(spec.model, P);
+  const aseg = Math.max(24, Math.round(seg * (modelStyle(P) === 'spacefill' ? 1 : 0.75)));
+  atoms.forEach((a, i) => parts.push(Manifold.sphere(rad[i], aseg).translate(a.p)));
   for (const [i, j] of bonds) {
     const d = v3.sub(atoms[j].p, atoms[i].p);
     parts.push(Manifold.cylinder(v3.len(d), P.rodRadius, P.rodRadius, aseg).transform(alignZ(d, atoms[i].p)));
@@ -202,10 +232,18 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   let solid = Manifold.union(parts);
   parts.forEach(p => p.delete());
   // bond joints: nothing past the magnet face (an atom sphere bigger than half the bond is cut flat there)
-  const trims = spec.arms.filter(a => a.bond).map(a => {
-    const r = (P.atomRadius ?? 5.5) * 1.15 + 1;
-    return Manifold.cylinder(r + 1, r, r, seg).transform(alignZ(a.dir, armTip(a)));
+  // space-filling: atoms bigger than their bonds are cut flat at every magnet face, so blocks still meet face to face
+  const fill = spec.model && modelStyle(P) === 'spacefill';
+  const big = fill ? Math.max(...atomRadii(spec.model, P)) : 0;
+  const trims = spec.arms.filter(a => a.bond || fill).map(a => {
+    const r = fill ? big * 1.6 + 2 : (P.atomRadius ?? 5.5) * 1.15 + 1;
+    return Manifold.cylinder(fill ? big + 2 : r + 1, r, r, seg).transform(alignZ(a.dir, armTip(a)));
   });
+  // …and at the stacking faces, where layers rest on one another
+  if (fill && !spec.joinPosts) for (const post of stackPosts(spec)) {
+    const r = big * 1.6 + 2;
+    trims.push(Manifold.cylinder(big + 2, r, r, seg).transform(alignZ(post.dir, post.face)));
+  }
   if (trims.length) { const t = Manifold.union(trims); trims.forEach(x => x.delete()); const s3 = solid.subtract(t); solid.delete(); t.delete(); solid = s3; }
 
   // magnet pockets, along each arm (net edge) direction, and in each stacking post
@@ -385,8 +423,8 @@ export function buildColorBodies(spec, P, colorOf, { inPlace = false } = {}) {
   const seg = P.segments, flareR = effectiveFlareRadius(P);
   const whole = buildSolid(spec, P, { inPlace: true });
   const { atoms, bonds } = spec.model;
-  const rad = atoms.map(a => Math.max(atomRadius(a.el, P), P.rodRadius));
-  const aseg = Math.max(24, Math.round(seg * 0.75));
+  const rad = atomRadii(spec.model, P);
+  const aseg = Math.max(24, Math.round(seg * (modelStyle(P) === 'spacefill' ? 1 : 0.75)));
   // atoms and bonds, built exactly as in the block; whatever else the block has is the magnet fittings
   const molParts = atoms.map((a, i) => Manifold.sphere(rad[i], aseg).translate(a.p));
   for (const [i, j] of bonds) {

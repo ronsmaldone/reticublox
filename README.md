@@ -22,7 +22,7 @@ The history stays in the browser on that computer only. It isn't shared with oth
 
 - **Steps** play one after another, each from where the last one left the camera: **Turn** (round the vertical axis, any angle), **Tilt** (look from higher or lower), **Zoom** (in or out by a factor), **Fly to view** (a view you set up in the 3D view and save with one click), **Pause**, and **Build up** (the blocks appear one by one, from the middle outwards, each linker as soon as both its nodes are there; a movie with this step starts from an empty view). Steps can be reordered or removed, and each has its own time in seconds.
 - **Ready-made movies:** a turntable, build-up-then-turn, zoom in and look around, and a tilt-and-turn tour.
-- **Position the model:** **Look along X, Y or Z** puts the camera straight along that axis, centred on the model (as built), and **−1° / +1°** turn the model about x, y or z one degree at a time (hold a button to keep turning). The panel shows the turn; **Reset** undoes it. Saved views (the start view and **Fly to view**) include the turn, and flying to a view turns the model smoothly. The turn is only used in Movies.
+- **Position the model:** **Look along X, Y or Z** puts the camera straight along that axis, centred on the model (as built), and **−1° / +1°** turn the model about x, y or z one degree at a time (hold a button to keep turning). The panel shows the turn; **Reset** undoes it. Saved views (the start view and **Fly to view**) include the turn, and flying to a view turns the model smoothly. The Model builder has the same buttons under **✥ Position** above the 3D view (for the assembled model and for a single block); it keeps its own turn, separate from the movie's, and saved images use it.
 - **Labels and captions:** **+ Label nodes** and **+ Label linkers** put a label on every node or linker (its part name, or your own text, such as a chemical name; with several kinds of node, pick which), **+ Label one block…** labels the block you click in the 3D view, and **+ Caption** adds text at a fixed place on screen (top, bottom, a corner or the middle) for titles and explanations. Each has a size and an optional time to show (from and until, in seconds). **Chemical subscripts** (on by default) writes a number after a letter or bracket as a subscript, so Zn4O(CO2)6 shows as Zn₄O(CO₂)₆ (MOF-5 and UiO-66 are left alone). Block labels follow the model as it turns, zooms and builds up. Labels are drawn in the 3D view itself, so the recorded video has them.
 - **Start:** from the view on screen, or from a saved view.
 - **Preview** plays it in the 3D view. **Record movie** records the 3D view while it plays and saves an MP4 (Mac app, Chrome, Edge, Safari) or a WebM video, at screen size or 2–3× sharper, at 24, 30 or 60 frames per second, with or without the floor grid. Everything shown in the view is recorded: Exact parts or the simple sketch, colors and finish from Style, perspective or orthographic camera, the lime magnet pockets. The movie's steps are remembered for next time.
@@ -241,7 +241,14 @@ Stacked blocks print standing on their lower post, whose magnet end is flat, wit
 
 ## Molecular models
 Set a Molecule card's **Print as** to **Molecular model** to print the molecule itself as a stick model. You can still use Generic cards (and SBU cards) for the other parts, so molecules and topology blocks can be mixed in one model.
-- **Atoms** are spheres (*Atom radius* under Print settings, 5.5 mm by default; heavier atoms are 15% larger). **Bonds** are rods with the same radius as the block arms. No piece is cut flat: a flat molecule lies on its round underside (use a brim). Bond orders aren't shown and hydrogens are left out.
+- **Atom style:** choose **Stick**, **Ball & stick** or **Space-filling** under *Atoms* (on the card, in *Size and build* for a CIF, or in the 🎨 Style panel). The choice applies to every molecular model, and the parts are rebuilt straight away; block sizes and the assembly don't change.
+
+  | Style | Atoms | Bonds | Print |
+  |---|---|---|---|
+  | Stick | only rounded joints, as thick as the bonds | rods | lightest, most open |
+  | Ball & stick (default) | spheres (*Atom radius* under Print settings, 5.5 mm by default; heavier atoms 15% larger) | rods | |
+  | Space-filling | van der Waals radius × the model scale (carbon 1.7 Å → 17 mm at 10 mm per Å) | hidden inside the atoms | solid and heavy (a MOF-5 Zn₄O cluster ≈ 190 g); atoms are cut flat at every magnet face, and at the stacking faces of 2D layers, so blocks still meet face to face |
+- **Bonds** are rods with the same radius as the block arms. No piece is cut flat (apart from the space-filling faces above): a flat molecule lies on its round underside (use a brim). Bond orders aren't shown and hydrogens are left out.
 - **Magnet fittings** replace the reactive groups. Each fitting is a rod and flared magnet socket, and it stands for the bond made on assembly:
   - imine C=N for aldehydes and amines;
   - B–O for boronic acids;
@@ -356,7 +363,15 @@ A big model needs many prints and magnets. **Simplify prints** (top of *Parts to
 - Each arm ends in a flared tip with a blind pocket for a disc magnet. The default is 6 × 3 mm with 0.15 mm clearance; you can change this under **Print settings**.
 - **Node** magnets go in **N-out** and **linker** magnets go in **S-out**. Nodes then attract linkers and repel each other.
 - In direct node–node mode, the nodes alternate between N-out and S-out. The bill of materials lists how many of each to make.
-- Each STL filename includes its polarity, and `ASSEMBLY_GUIDE.txt` is included in the ZIP.
+- The ZIP also holds a session file (`<model>.reticublox-session.json`) of the exact model on screen, crystal structure included. **Session ▾ → Open a session file…** (browser or Mac app) brings it back for reference while you build.
+- Each STL filename includes its polarity, and the ZIP includes `ASSEMBLY_GUIDE.xlsx`, a spreadsheet (Excel, Numbers, Google Sheets, LibreOffice). **⤓ Spreadsheet** above the print list downloads it on its own:
+  | Sheet | What's in it |
+  |---|---|
+  | Print list | every print and its file, magnets each (N-out and S-out), number to print, totals (as formulas), size, PLA, and ✓ columns to tick off printing and magnets |
+  | Magnets | magnet and pocket size, magnets needed, and how to set the poles step by step |
+  | Parts | each block design (kind, magnets, pole, arms, file), and the fused prints when Simplify prints is on |
+  | Printing | how to lay out each kind of piece |
+- **Copy** above the print list copies it tab-separated, so it pastes into a spreadsheet as columns.
 
 ## HKUST-1 (tbo)
 1. Choose **MOF → 3D → tbo**. **Directly node–node** is selected automatically.

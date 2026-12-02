@@ -39,6 +39,7 @@
           <button data-l="simple">Simple</button>
         </div>
         <button id="editBtn" class="ghost small adv nomovie" title="Add and remove blocks in the assembled model">✎ Edit blocks</button>
+        <button id="posBtn" class="ghost small nomovie" title="Turn the model, or look straight along an axis">✥ Position</button>
         <button id="styleBtn" class="ghost small adv" title="Colors, finish and block shapes">🎨 Style</button>
         <div class="seg small adv" id="projSeg" title="Camera: perspective (depth) or orthographic (parallel lines stay parallel, true angles)">
           <button data-p="persp" class="on">Perspective</button>
@@ -54,7 +55,7 @@
           <button id="saveImg">Save image</button>
         </div>
       </div>
-      <div id="viewer"><aside id="stylePanel" class="stylepanel" aria-label="Style" hidden></aside><div id="editBar" class="editbar" hidden></div></div>
+      <div id="viewer"><aside id="stylePanel" class="stylepanel" aria-label="Style" hidden></aside><aside id="posPanel" class="stylepanel pospanel" aria-label="Position" hidden></aside><div id="editBar" class="editbar" hidden></div></div>
       <div id="warnings" class="warnings"></div>
     </section>
 
