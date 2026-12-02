@@ -38,6 +38,13 @@ body.movies #uiMode, body.movies .panel.right, body.movies .nomovie { display: n
 .mvplay { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
 .mvplay .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
 .mvplay .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.mvpos { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0 10px; }
+.mvpos .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mvpos table { border-collapse: collapse; margin: 4px 0; }
+.mvpos th { font-size: 12px; color: var(--muted); padding-right: 8px; text-align: left; }
+.mvpos td button { margin-right: 6px; min-width: 48px; touch-action: none; }
+.mvlab input[type=text] { margin-top: 2px; }
+.mvlab label.crow { margin: 6px 0 0; font-size: 12px; }
 .mvrec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 6px; }
 body:not(.simple) .simple-only { display: none !important; }
 .simplecif { background: var(--chip); border-radius: 8px; padding: 8px 10px; margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
@@ -52,6 +59,19 @@ button.helplink { background: none; cursor: pointer; white-space: nowrap; }
 .helpdrop a:hover, .helpdrop a:focus { background: var(--chip); outline: none; }
 .helpdrop b { display: block; font-size: 13px; }
 .helpdrop small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.sessdrop { min-width: 300px; max-height: 70vh; overflow-y: auto; }
+.sessdrop button.sact { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 6px; color: var(--ink); cursor: pointer; font: inherit; }
+.sessdrop button.sact:hover, .sessdrop button.sact:focus { background: var(--chip); outline: none; }
+.sessdrop h4 { margin: 8px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.sessdrop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+.sessdrop .srow { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.sessdrop .srow:hover { background: var(--chip); }
+.sessdrop .srow button.sact { flex: 1; min-width: 0; }
+.sessdrop .srow button.sact:hover { background: none; }
+.sessdrop .srow b, .sessdrop .srow small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessdrop .sicon { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 4px 6px; border-radius: 4px; font-size: 13px; }
+.sessdrop .sicon:hover { color: var(--ink); background: var(--panel); }
+.sessdrop .sempty { padding: 4px 10px 8px; color: var(--muted); font-size: 12px; }
 main { flex: 1; display: grid; grid-template-columns: 360px 1fr 320px; min-height: 0; }
 .panel { background: var(--panel); overflow-y: auto; padding: 14px 16px; }
 .panel.left { border-right: 1px solid var(--line); }
@@ -99,7 +119,8 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .viewbar { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .viewinfo { color: var(--muted); font-size: 12px; }
 #viewer { flex: 1; min-height: 300px; position: relative; }
-#viewer canvas { display: block; }
+#viewer canvas { display: block; position: absolute; inset: 0; } /* out of the flow: the view can shrink when the bar above it wraps */
+.viewer-wrap { min-height: 0; }
 .warnings { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .warnings div { background: var(--warn-bg); color: var(--warn-ink); border-radius: 6px; padding: 5px 10px; font-size: 12px; max-width: 640px; }
 .molview { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 180px; margin: 10px 0 4px; display: flex; align-items: center; justify-content: center; }
@@ -240,3 +261,11 @@ label > .row { display: flex; }
 .cifname { align-self: center; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .slot.cifblock { cursor: pointer; }
 .slot.cifblock .smiles { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; margin-top: 4px; }
+
+/* small name dialog (Session ▸ Save…, build packages) */
+.askdlg { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 16px; min-width: 320px; box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.askdlg::backdrop { background: rgba(0,0,0,.3); }
+.askdlg label { display: block; font-size: 13px; font-weight: 600; }
+.askdlg input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: var(--ink); }
+.askdlg .askbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.askdlg .askbtns button.primary { width: auto; margin-top: 0; }

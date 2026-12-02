@@ -62,13 +62,14 @@ const state = {
   style: (({ colours, ...st }) => ({ palette: 'default', colors: colours || {}, finish: 'satin', byElement: true, elementColors: {}, ...st }))(store.get('style', {})), // colors: slot key → '#rrggbb' (older saves used 'colours')     // assembly preview: 'exact' printed parts | 'simple' sketch
 };
 const W = state.wiz;
+state.movie.labels ??= [];
 let nextId = Math.max(0, ...state.parts.map(p => p.id)) + 1;
 const meshCache = new Map();
 const netCache = new Map();
 const molCache = new Map();
 let viewer, rdkitReady = false;
 
-const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('section', state.section); store.set('movie', state.movie); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); };
+const save = () => { store.set('parts', state.parts); store.set('print', state.P); store.set('asm', state.asm); store.set('wiz', W); store.set('builder', state.builder); store.set('ui', state.ui); store.set('section', state.section); store.set('movie', state.movie); store.set('cif', state.cif); store.set('asmLook', state.asmLook); store.set('stack', state.stack); store.set('style', state.style); autosaveSoon(); };
 const status = t => ($('#status').textContent = t);
 const fmt = (x, d = 1) => Number(x).toFixed(d);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -736,9 +737,9 @@ $('#wizard').addEventListener('click', e => {
     case 'import': importFor = key; fileIn.value = ''; fileIn.click(); return;
     case 'pkgopen': pkgIn.value = ''; pkgIn.click(); return;
     case 'pkgsave': {
-      const name = prompt('Name for this build package:', `${W.net} model`);
-      if (!name) return;
-      downloadBlob(new Blob([JSON.stringify(makePackage(name), null, 2)], { type: 'application/json' }), `${safeName(name)}.reticublox.json`);
+      askText('Name for this build package:', `${W.net} model`).then(name => {
+        if (name) downloadBlob(new Blob([JSON.stringify(makePackage(name), null, 2)], { type: 'application/json' }), `${safeName(name)}.reticublox.json`);
+      });
       return;
     }
     case 'builder': state.builder = v; state.preview = null; if (v === 'cif' && state.cif?.sel != null) previewCif(state.cif.sel); else refreshView(); break;
@@ -1070,6 +1071,7 @@ function finishPackage(pkg) {
   if (!state.asm) throw new Error('The model could not be built: see the messages under the 3D view.');
   if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; } else if (pkg.reps) state.asm.reps = pkg.reps;
   state.asm.edits = pkg.edits || null;
+  if (pkg.name) state.asm.title = pkg.name.split(' — ')[0]; // shown in Session ▸ history
   syncRepsSelect();
   state.view = 'assembly'; state.selected = null;
   status('Ready');
@@ -1678,6 +1680,7 @@ function showAssembly() {
   lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : edgeNote} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
   $('#viewInfo').textContent = `${a.net === 'cif' ? `${state.cif?.fw?.libNet ? state.cif.fw.libNet.replace('_t', '') + ', ' : ''}as in the crystal` : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
   renderEditBar(patch);
+  applyMovieLabels();
 }
 $('#asmLook').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.l === state.asmLook) return;
@@ -1945,6 +1948,22 @@ $('#viewMode').addEventListener('click', e => {
 // ---------------- Movies: steps played on the 3D view, previewed or recorded ----------------
 let movieStop = null, movieNow = -1, movieBusy = '';
 const M = () => state.movie;
+// ---- labels and captions (movies) ----
+let labelPicking = false;
+/** Chemical subscripts: a number right after a letter or a closing bracket (Zn4O(CO2)6 → Zn₄O(CO₂)₆; MOF-5 stays). */
+const subscripts = t => t.replace(/([A-Za-z)\]])(\d+)/g, (_, a, d) => a + [...d].map(c => '₀₁₂₃₄₅₆₇₈₉'[c]).join(''));
+/** A block's own name: its part (the name in the parts list). */
+function blockName(b) {
+  const a = state.asm; if (!a) return '';
+  const p = state.parts.find(x => x.id === (b.kind === 'edge' ? a.linker : a.nodes?.[b.type]));
+  return p ? p.spec.name.replace(/ · (arms fitted to the net|stack [a-z])$/, '') : '';
+}
+function applyMovieLabels() {
+  if (!viewer) return;
+  if (state.section !== 'movies' || !state.asm || state.view !== 'assembly') { viewer.setLabels([]); return; }
+  viewer.setLabels(M().labels.map(l => ({ ...l, text: l.text ? (l.sub !== false ? subscripts(l.text) : l.text) : '' })), blockName);
+}
+const anglesText = () => { const [x, y, z] = viewer ? viewer.modelAngles() : [0, 0, 0]; return `Model turned: x ${x}°, y ${y}°, z ${z}°. Saved views (start, Fly to view) include this turn.`; };
 function stopMovie() { if (movieStop) { const f = movieStop; movieStop = null; f(); } }
 function moviePanel() {
   const m = M(), L = movieLength(m), fmt = recordFormat();
@@ -1964,12 +1983,22 @@ function moviePanel() {
   return `<div class="wtitle">Make a movie</div>
     <p class="hint">Plays the model in the 3D view: turn it, tilt it, zoom in, fly to views you choose, and build it up block by block. Set up the 3D view as you like (drag to turn, scroll to zoom, Exact parts or Simple, colors in Style), add steps, preview, then record a video.</p>
     ${state.asm ? '' : `<div class="simplecif">There's no model yet. Build one, or load a demo, in the Model builder.<br><button class="ghost small" data-mv="builder">← Model builder</button></div>`}
+    <div class="lbl">Position the model</div>
+    <div class="mvpos">
+      <div class="row"><span class="hint">Look along</span>${['x', 'y', 'z'].map(a => `<button class="ghost small" data-mv="axis" data-a="${a}" title="Look straight along the ${a} axis, centred on the model (the model as built)">${a.toUpperCase()}</button>`).join('')}<button class="ghost small" data-mv="unturn" title="Undo the turns below">Reset</button></div>
+      <table>${['x', 'y', 'z'].map(a => `<tr><th>${a.toUpperCase()}</th><td><button class="ghost small" data-mvrot="${a}" data-d="-1" title="Turn the model −1° about ${a} (hold to keep turning)">−1°</button><button class="ghost small" data-mvrot="${a}" data-d="1" title="Turn the model +1° about ${a} (hold to keep turning)">+1°</button></td></tr>`).join('')}</table>
+      <p class="hint" id="mvAngles">${anglesText()}</p>
+    </div>
     <div class="lbl">Start</div>
     <div class="row"><button class="ghost small" data-mv="start">Start from the view on screen</button>${m.start ? '<button class="ghost small" data-mv="unstart" title="Start from whatever view is on screen when the movie plays">✕ Clear</button>' : ''}</div>
     <p class="hint">${m.start ? 'The movie starts from a saved view.' : 'The movie starts from whatever view is on screen.'}</p>
     <div class="lbl">Steps</div>
     ${m.steps.length ? m.steps.map(step).join('') : '<p class="hint">No steps yet: add some below, or pick a ready-made movie.</p>'}
     <div class="mvadd">${Object.entries(STEP_TYPES).map(([k, t]) => `<button class="ghost" data-mv="add" data-t="${k}" title="${t.help}">+ ${t.label}</button>`).join('')}</div>
+    <div class="lbl">Labels and captions</div>
+    ${labelRows()}
+    <div class="mvadd"><button class="ghost" data-mv="lab" data-t="caption" title="Text at a fixed place on screen: a title, an explanation">+ Caption</button><button class="ghost" data-mv="lab" data-t="nodes" title="A label on every node (its name, or your text)">+ Label nodes</button>${state.asm?.linker ? '<button class="ghost" data-mv="lab" data-t="linkers" title="A label on every linker">+ Label linkers</button>' : ''}<button class="ghost" data-mv="labpick" title="Click one block in the 3D view to label it">+ Label one block…</button></div>
+    ${labelPicking ? '<div class="simplecif">Click a block in the 3D view to label it. <button class="ghost small" data-mv="labcancel">Cancel</button></div>' : ''}
     <label>Ready-made movie<select data-mvf="preset"><option value="">Choose…</option>
       <option value="turntable">Turntable: one full turn</option>
       <option value="build">Build it up, then turn</option>
@@ -1987,6 +2016,26 @@ function moviePanel() {
       <button class="primary" data-mv="${busy && movieBusy === 'rec' ? 'stop' : 'record'}" ${(busy && movieBusy !== 'rec') || !state.asm || !m.steps.length || !fmt ? 'disabled' : ''}>${busy && movieBusy === 'rec' ? '■ Stop recording' : `● Record movie (${fmt ? fmt.ext.toUpperCase() : 'not supported here'})`}</button>
       <p class="hint">${fmt ? `Records the 3D view in real time while the movie plays (${L.toFixed(0)} s), then saves a .${fmt.ext} file.${fmt.ext === 'webm' ? ' WebM plays in browsers and VLC; for PowerPoint or Keynote, convert it to MP4.' : ''} Keep this window in front while it records.` : 'This browser cannot record video; use the Mac app, Chrome, Edge or Safari.'}</p>
     </div>`;
+}
+function labelRows() {
+  const L = M().labels;
+  if (!L.length) return '<p class="hint">Label the nodes or linkers (with their names, or your own text such as a chemical name), one block you click, or add a caption. Labels follow the model as it turns and builds up, and are in the recorded video.</p>';
+  const types = state.asm ? Object.keys(state.asm.nodes || {}) : [];
+  return L.map((l, i) => {
+    const title = l.target === 'caption' ? 'Caption' : l.target === 'nodes' ? 'Nodes' : l.target === 'linkers' ? 'Linkers' : `${l.kind === 'edge' ? 'Linker' : 'Node'} (one block)`;
+    const auto = l.target === 'caption' ? 'Caption text' : l.target === 'block' ? (blockName({ kind: l.kind, type: l.type }) || 'Label text') : 'Blank: each block’s own name';
+    const sel = (k, opts, v) => `<select data-mvl="${i}.${k}">${opts.map(([o, t]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    return `<div class="mvstep mvlab"><header><span class="num">${i + 1}</span>${title}<span class="sp"></span><button class="ghost" data-mv="labdel" data-i="${i}" title="Remove">✕</button></header>
+      <label>Text<input type="text" data-mvl="${i}.text" value="${esc(l.text || '')}" placeholder="${esc(auto)}" spellcheck="false"></label>
+      <div class="grid2">
+        ${l.target === 'nodes' && types.length > 1 ? `<label>Which nodes${sel('type', [['', 'All'], ...types.map(t => [t, `Node ${t}`])], l.type || '')}</label>` : ''}
+        ${l.target === 'caption' ? `<label>Where${sel('pos', [['top', 'Top'], ['bottom', 'Bottom'], ['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right'], ['center', 'Middle']], l.pos || 'bottom')}</label>` : ''}
+        <label>Size${sel('size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large'], ['XL', 'Extra large']], l.size || 'M')}</label>
+        <label>Show from <span class="unit">s</span><input type="number" data-mvl="${i}.from" value="${l.from ?? ''}" placeholder="start" min="0" step="0.5"></label>
+        <label>Until <span class="unit">s</span><input type="number" data-mvl="${i}.to" value="${l.to ?? ''}" placeholder="end" min="0" step="0.5"></label>
+      </div>
+      <label class="crow"><input type="checkbox" data-mvl="${i}.sub" ${l.sub !== false ? 'checked' : ''}><span>Chemical subscripts (Zn4O(CO2)6 → Zn₄O(CO₂)₆)</span></label></div>`;
+  }).join('');
 }
 const MOVIE_PRESETS = {
   turntable: () => [{ type: 'turn', angle: 360, dur: 10 }],
@@ -2010,6 +2059,20 @@ $('#wizard').addEventListener('click', e => {
   switch (b.dataset.mv) {
     case 'builder': state.section = 'builder'; save(); applyUi(); renderWizard(); refreshView(); return;
     case 'start': m.start = viewer.getView(); break;
+    case 'axis': viewer.lookAlong(b.dataset.a); m.rot = null; break;
+    case 'unturn': viewer.setModelRotation(null); m.rot = null; break;
+    case 'lab': m.labels.push({ target: b.dataset.t, text: b.dataset.t === 'caption' ? (state.cif?.name && state.builder === 'cif' ? state.cif.name : '') : '', pos: 'bottom', size: b.dataset.t === 'caption' ? 'L' : 'M', from: '', to: '', sub: true }); break;
+    case 'labdel': m.labels.splice(i, 1); break;
+    case 'labpick':
+      if (state.view !== 'assembly') { state.view = 'assembly'; refreshView(); }
+      labelPicking = true;
+      viewer.onBlockPick = blk => {
+        labelPicking = false; viewer.onBlockPick = null;
+        M().labels.push({ target: 'block', blockId: blk.id, kind: blk.kind, type: blk.type || null, text: '', size: 'M', from: '', to: '', sub: true });
+        save(); renderWizard(); applyMovieLabels();
+      };
+      break;
+    case 'labcancel': labelPicking = false; viewer.onBlockPick = null; break;
     case 'unstart': m.start = null; break;
     case 'add': { const t = b.dataset.t; m.steps.push({ type: t, ...STEP_TYPES[t].defaults, ...(t === 'fly' ? { view: viewer.getView() } : {}) }); break; }
     case 'setview': m.steps[i].view = viewer.getView(); break;
@@ -2036,8 +2099,30 @@ $('#wizard').addEventListener('click', e => {
     }
     default: return;
   }
-  save(); renderWizard();
+  save(); renderWizard(); applyMovieLabels();
 });
+// ±1° turns: press once for one degree, hold to keep turning (no re-render, so the button stays under the finger)
+{
+  let timer = null;
+  const turn = b => { M().rot = viewer.turnModel(b.dataset.mvrot, +b.dataset.d); const el = $('#mvAngles'); if (el) el.textContent = anglesText(); };
+  const end = () => { if (timer) { clearTimeout(timer); clearInterval(timer); timer = null; save(); } };
+  $('#wizard').addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-mvrot]'); if (!b || state.section !== 'movies' || movieStop) return;
+    e.preventDefault(); end(); turn(b);
+    timer = setTimeout(() => { timer = setInterval(() => turn(b), 50); }, 400);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('#wizard').addEventListener(ev, end);
+  $('#wizard').addEventListener('keydown', e => { const b = e.target.closest?.('[data-mvrot]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); turn(b); save(); } });
+}
+// label fields: text updates as you type; the rest on change
+const labelField = (el, final) => {
+  const [i, k] = el.dataset.mvl.split('.'), l = M().labels[+i]; if (!l) return;
+  l[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value;
+  applyMovieLabels();
+  if (final) { save(); if (el.tagName === 'SELECT' || el.type === 'checkbox') renderWizard(); }
+};
+$('#wizard').addEventListener('input', e => { if (e.target.dataset?.mvl && e.target.type === 'text') labelField(e.target, false); });
+$('#wizard').addEventListener('change', e => { if (e.target.dataset?.mvl) labelField(e.target, true); });
 $('#wizard').addEventListener('change', e => {
   const el = e.target, f = el.dataset?.mvf; if (!f || state.section !== 'movies') return;
   const m = M();
@@ -2047,6 +2132,144 @@ $('#wizard').addEventListener('change', e => {
   else { const [i, k] = f.split('.'); if (m.steps[+i]) m.steps[+i][k] = +el.value; }
   save(); renderWizard();
 });
+
+/** Ask for a name in a small dialog (window.prompt does not work in the desktop app) → Promise<string | null>. */
+function askText(label, value = '', ok = 'Save') {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'askdlg';
+    d.innerHTML = `<form method="dialog"><label>${esc(label)}<input type="text" value="${esc(value)}" required></label><div class="askbtns"><button type="button" class="askno">Cancel</button><button value="ok" class="primary">${esc(ok)}</button></div></form>`;
+    document.body.append(d);
+    const inp = d.querySelector('input');
+    d.querySelector('.askno').addEventListener('click', () => d.close(''));
+    d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? inp.value.trim() : ''; d.remove(); resolve(v || null); });
+    d.showModal(); inp.select();
+  });
+}
+// ---------------- Sessions: everything you've done, saved to a file or kept in this browser ----------------
+// A session is a snapshot of all the saved settings (the build, the parts, the movie, styles, print settings…)
+// plus the camera. Opening one puts it in place of the current work and reloads the page, which rebuilds
+// everything the way it does at start-up. This browser keeps a history: each visit is autosaved (the last
+// AUTO_KEEP visits), and sessions saved by name stay until they are deleted.
+const SESSION_KEYS = ['parts', 'print', 'asm', 'wiz', 'builder', 'ui', 'section', 'movie', 'cif', 'asmLook', 'stack', 'style', 'projection', 'imgFmt', 'imgScale', 'rcsrNets'];
+const AUTO_KEEP = 10;
+const visitId = 'auto-' + Date.now().toString(36);
+function sessionSummary() {
+  const what = state.builder === 'cif' && state.cif ? state.cif.name : state.asm?.title && state.asm.net === W.net ? state.asm.title : W.net ? `${W.net} net` : 'Nothing built yet';
+  const n = state.parts.length;
+  return `${what}${n ? ` · ${n} part${n > 1 ? 's' : ''}` : ''}${state.movie?.steps?.length && state.section === 'movies' ? ' · movie' : ''}`;
+}
+function makeSession(name) {
+  const data = {};
+  for (const k of SESSION_KEYS) { try { const v = localStorage.getItem('reticublox:' + k); if (v != null) data[k] = JSON.parse(v); } catch { /* skip */ } }
+  if (state.cif && !state.cif.text && cifTextMem) data.cif = { ...data.cif, text: cifTextMem }; // a large CIF: the file keeps it
+  let view = null; try { view = viewer?.getView(); } catch { /* no view yet */ }
+  return { format: 'reticublox-session', version: 1, name, summary: sessionSummary(), time: new Date().toISOString(), data, view };
+}
+const hasWork = () => !!(state.asm || state.cif || W.net || state.parts.length);
+const sessionIndex = async () => (await idb.get('sessions')) || [];
+async function keepSession(id, sess, kind) {
+  const list = (await sessionIndex()).filter(e => e.id !== id);
+  list.unshift({ id, kind, name: sess.name, summary: sess.summary, time: sess.time });
+  const autos = list.filter(e => e.kind === 'auto'), drop = autos.slice(AUTO_KEEP);
+  await idb.set('session:' + id, sess);
+  for (const e of drop) await idb.set('session:' + e.id, null);
+  await idb.set('sessions', list.filter(e => !drop.includes(e)));
+}
+let autoTimer = null, autoLast = '';
+function autosaveSoon() { clearTimeout(autoTimer); autoTimer = setTimeout(autosaveNow, 2000); }
+async function autosaveNow() {
+  clearTimeout(autoTimer); autoTimer = null;
+  if (!hasWork()) return;
+  try {
+    const sess = makeSession('Autosave'), key = JSON.stringify(sess.data);
+    if (key === autoLast) return;
+    if (!autoLast) { // a new visit: no new entry until something changes from the last one saved
+      const last = (await sessionIndex()).find(e => e.kind === 'auto' && e.id !== visitId);
+      const prev = last && await idb.get('session:' + last.id);
+      if (prev && JSON.stringify(prev.data) === key) { autoLast = key; return; }
+    }
+    autoLast = key;
+    await keepSession(visitId, sess, 'auto');
+  } catch (e) { console.warn('autosave', e); }
+}
+/** Put session sess in place of the current work (the current work is autosaved first). */
+async function openSession(sess) {
+  if (sess?.format === 'reticublox-package') { await loadPackage(sess); return; } // a build package works here too
+  if (sess?.format !== 'reticublox-session' || !sess.data) throw new Error('This is not a Reticublox session file.');
+  await autosaveNow();
+  const old = {};
+  for (const k of SESSION_KEYS) old[k] = localStorage.getItem('reticublox:' + k);
+  try {
+    for (const k of SESSION_KEYS) {
+      if (k in sess.data) localStorage.setItem('reticublox:' + k, JSON.stringify(sess.data[k]));
+      else localStorage.removeItem('reticublox:' + k);
+    }
+    localStorage.setItem('reticublox:restoreView', JSON.stringify(sess.view || null));
+  } catch (e) {
+    for (const [k, v] of Object.entries(old)) { try { if (v == null) localStorage.removeItem('reticublox:' + k); else localStorage.setItem('reticublox:' + k, v); } catch { /* */ } }
+    throw new Error(/quota/i.test(e.name + e.message) ? 'it is too large for this browser\'s storage' : e.message);
+  }
+  autoLast = ''; window.onbeforeunload = null;
+  location.reload();
+}
+const sessIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true });
+document.body.append(sessIn);
+sessIn.addEventListener('change', async () => {
+  const f = sessIn.files[0]; if (!f) return;
+  try { status('Opening session…'); await openSession(JSON.parse(await f.text())); }
+  catch (e) { status('Ready'); setWarnings([`Could not open ${f.name}: ${e.message}`]); }
+});
+{
+  const menu = $('#sessionMenu'), btn = menu.querySelector('button'), drop = menu.querySelector('.sessdrop');
+  const when = t => { const d = new Date(t); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };
+  const row = e => `<div class="srow"><button class="sact" data-sess="open" data-id="${esc(e.id)}" title="Open this session in place of the current work"><b>${esc(e.kind === 'auto' ? (e.summary || 'Autosave').split(' · ')[0] : e.name)}</b><small>${esc([when(e.time), ...(e.kind === 'auto' ? (e.summary || '').split(' · ').slice(1) : [e.summary || '']), ...(e.id === visitId ? ['now'] : [])].filter(Boolean).join(' · '))}</small></button>`
+    + `<button class="sicon" data-sess="dl" data-id="${esc(e.id)}" title="Save it to a file">⤓</button><button class="sicon" data-sess="del" data-id="${esc(e.id)}" title="Delete it from this browser">✕</button></div>`;
+  async function fill() {
+    const list = await sessionIndex(), saved = list.filter(e => e.kind !== 'auto'), autos = list.filter(e => e.kind === 'auto');
+    drop.innerHTML = `<button class="sact" data-sess="save"><b>💾&nbsp; Save session to a file…</b><small>A .reticublox-session.json file you can keep, copy or share</small></button>`
+      + `<button class="sact" data-sess="openfile"><b>📂&nbsp; Open a session file…</b><small>Also opens build packages (.reticublox.json)</small></button>`
+      + `<button class="sact" data-sess="keep"><b>⭐&nbsp; Save in this browser…</b><small>Kept under a name in this browser's history</small></button>`
+      + `<button class="sact" data-sess="new"><b>🆕&nbsp; Start over</b><small>A clean slate (the current work stays in the history)</small></button><hr>`
+      + `<h4>Saved in this browser</h4>${saved.map(row).join('') || '<div class="sempty">None yet: use ⭐ Save in this browser.</div>'}`
+      + `<h4>Recent visits (autosaved)</h4>${autos.map(row).join('') || '<div class="sempty">Your work is autosaved here as you go.</div>'}`
+      + `<div class="sempty">The history stays in this browser on this computer only. To move work to another computer, save it to a file.</div>`;
+  }
+  const show = async on => { if (on) { await autosaveNow(); await fill(); } drop.hidden = !on; btn.setAttribute('aria-expanded', on); };
+  btn.addEventListener('click', e => { e.stopPropagation(); show(drop.hidden); });
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) show(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+  const dlSession = sess => downloadBlob(new Blob([JSON.stringify(sess)], { type: 'application/json' }), `${safeName(sess.name || 'session')}.reticublox-session.json`);
+  const defName = () => (state.builder === 'cif' && state.cif?.name) || (state.asm?.net === W.net && state.asm?.title) || (W.net ? `${W.net} model` : 'Reticublox session');
+  drop.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sess]'); if (!b) return;
+    e.stopPropagation();
+    const act = b.dataset.sess, id = b.dataset.id;
+    try {
+      if (act === 'save') { show(false); const name = await askText('Name for this session file:', defName()); if (name) dlSession(makeSession(name)); }
+      else if (act === 'openfile') { show(false); sessIn.value = ''; sessIn.click(); }
+      else if (act === 'keep') {
+        show(false); const name = await askText('Save in this browser as:', defName()); if (!name) return;
+        await keepSession('saved-' + Date.now().toString(36), makeSession(name), 'saved'); status(`Saved “${name}” in this browser`);
+      } else if (act === 'new') {
+        show(false);
+        if (!confirm('Start over with a clean slate? Your current work stays in Session ▸ Recent visits.')) return;
+        await openSession({ format: 'reticublox-session', version: 1, data: { ui: state.ui, print: state.P, projection: store.get('projection', 'persp'), rcsrNets: store.get('rcsrNets', {}) } });
+      } else if (act === 'open') {
+        const sess = await idb.get('session:' + id); if (!sess) throw new Error('it is no longer in this browser');
+        show(false); status('Opening session…'); await openSession(sess);
+      } else if (act === 'dl') { const sess = await idb.get('session:' + id); if (sess) dlSession(sess.kind === 'auto' || sess.name === 'Autosave' ? { ...sess, name: sess.summary?.split(' · ')[0] || 'Autosave' } : sess); }
+      else if (act === 'del') {
+        const list = await sessionIndex(), ent = list.find(x => x.id === id);
+        if (ent?.kind !== 'auto' && !confirm(`Delete “${ent?.name}” from this browser? This cannot be undone.`)) return;
+        await idb.set('session:' + id, null); await idb.set('sessions', list.filter(x => x.id !== id));
+        if (id === visitId) autoLast = '\u0000'; // this visit is saved again on the next change
+        await fill();
+      }
+    } catch (err) { status('Ready'); setWarnings([`Session: ${err.message}`]); }
+  });
+}
+window.addEventListener('pagehide', () => { if (autoTimer) autosaveNow(); });
 
 // ---------------- Tutorial menu (written or video), in both tabs ----------------
 {
@@ -2066,6 +2289,9 @@ function applyUi() {
   document.body.classList.toggle('movies', movies);
   $$('#section button').forEach(b => { const on = b.dataset.s === state.section; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (movies) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; if (state.asm) state.view = 'assembly'; }
+  viewer.setModelRotation(movies ? state.movie.rot || null : null); // the model's turn (movies only)
+  if (!movies) { labelPicking = false; viewer.onBlockPick = null; }
+  applyMovieLabels();
   document.body.classList.toggle('simple', simple);
   $$('#uiMode button').forEach(b => { const on = b.dataset.u === (simple ? 'simple' : 'advanced'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (simple) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; $('#stylePanel').hidden = true; }
@@ -2098,6 +2324,9 @@ $('#uiMode').addEventListener('click', e => {
   status('Loading chemistry toolkit…');
   state.view = state.asm ? 'assembly' : 'block';
   refreshView();
+  const rv = store.get('restoreView', null); // the camera of a session just opened
+  if (rv) { try { viewer.setView(rv); } catch { /* */ } }
+  try { localStorage.removeItem('reticublox:restoreView'); } catch { /* */ }
   try {
     await initRDKit();
     rdkitReady = true;
@@ -2107,5 +2336,6 @@ $('#uiMode').addEventListener('click', e => {
     console.error(e);
     status('Chemistry toolkit failed to load — generic blocks still work');
   }
-  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage, viewer };
+  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage, viewer, makeSession, openSession, autosaveNow, sessionIndex };
+  autosaveSoon();
 })();

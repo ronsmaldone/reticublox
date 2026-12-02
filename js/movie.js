@@ -24,6 +24,14 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Rodrigues: v turned by angle t (rad) about unit axis k. */
 const rot = (v, k, t) => { const c = Math.cos(t), s = Math.sin(t); return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c))); };
 const UP = [0, 0, 1];
+/** Quaternion slerp ([x, y, z, w]), the short way round. */
+const slerpQ = (a, b, t) => {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], bb = b;
+  if (d < 0) { d = -d; bb = b.map(x => -x); }
+  if (d > 0.9995) { const r = a.map((x, i) => x + (bb[i] - x) * t), l = Math.hypot(...r); return r.map(x => x / l); }
+  const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - t) * th) / s, wb = Math.sin(t * th) / s;
+  return a.map((x, i) => wa * x + wb * bb[i]);
+};
 
 export const movieLength = m => m.steps.reduce((t, s) => t + Math.max(0, +s.dur || 0), 0);
 /** Does the movie build the model up? (Then it starts with no blocks shown.) */
@@ -57,7 +65,9 @@ function applyStep(c, s, f, ortho) {
       let u = u0;
       if (om > 1e-4) { const so = Math.sin(om); u = add(mul(u0, Math.sin((1 - e) * om) / so), mul(u1, Math.sin(e * om) / so)); }
       const d = d0 * Math.pow(d1 / (d0 || 1), e), z = (c.zoom || 1) * Math.pow((v.zoom || 1) / (c.zoom || 1), e);
-      return { pos: add(t, mul(u, d)), target: t, zoom: z };
+      // the model's own turn (set with the position buttons) follows along
+      const rot = v.rot ? slerpQ(c.rot || [0, 0, 0, 1], v.rot, e) : c.rot;
+      return { pos: add(t, mul(u, d)), target: t, zoom: z, ...(rot ? { rot } : {}) };
     }
     default: return c; // pause, build: the camera stays
   }
@@ -92,13 +102,14 @@ export function play(viewer, m, { onTick = () => {}, onEnd = () => {}, keepEnd =
     stopped = true;
     viewer.beforeRender = null;
     viewer.setBuild(null);
+    viewer.setLabelTime(null);
     if (!keepEnd) viewer.setView(before);
     viewer.controls.enabled = true;
     onEnd();
   };
   // the first frame straight away (a movie that builds up starts with no blocks)
   const first = evaluate(m, start, 0, ortho, nBlocks);
-  viewer.setView(first.camera); viewer.setBuild(first.built);
+  viewer.setView(first.camera); viewer.setBuild(first.built); viewer.setLabelTime(0);
   let paused = startPaused;
   viewer.beforeRender = now => {
     if (paused) return;
@@ -106,6 +117,7 @@ export function play(viewer, m, { onTick = () => {}, onEnd = () => {}, keepEnd =
     const t = Math.min(L, (now - t0) / 1000), st = evaluate(m, start, t, ortho, nBlocks);
     viewer.setView(st.camera);
     viewer.setBuild(st.built);
+    viewer.setLabelTime(t); // labels show between their own from and to times
     onTick(t, L);
     if (t >= L) setTimeout(finish, 0);
   };

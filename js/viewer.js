@@ -20,6 +20,10 @@ export class Viewer {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.localClippingEnabled = true; // atoms cut flat at a magnet face in the sketch view
+    // labels: sprites on blocks (in the scene) and captions on a screen-space overlay (hud), both drawn into
+    // the canvas so a recorded movie has them
+    this.hud = new THREE.Scene(); this.hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
+    this.labels = []; this.renderer.autoClear = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
@@ -36,6 +40,8 @@ export class Viewer {
     const d2 = new THREE.DirectionalLight(0xffffff, 0.6); d2.position.set(-2, 1, 1); this.scene.add(d2);
     this.content = new THREE.Group();
     this.scene.add(this.content);
+    // movies: the assembled model can be turned about its own centre (pivot); block views never are
+    this.modelQ = new THREE.Quaternion(); this.pivot = new THREE.Vector3(); this.isAssembly = false;
     this.ghosts = new THREE.Group(); // add-here markers while editing: not framed, not in saved images
     this.scene.add(this.ghosts);
     this.onPick = null; // (pick) => …  set while editing the assembled model
@@ -45,8 +51,116 @@ export class Viewer {
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
     this.beforeRender = null; // (time ms) → …  a movie moving the camera or building the model
-    const loop = t => { if (this.beforeRender) this.beforeRender(t); else this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
+    this.onBlockPick = null; // (block) → …  click a block to label it
+    const loop = t => {
+      if (this.beforeRender) this.beforeRender(t); else this.controls.update();
+      this.drawFrame();
+      requestAnimationFrame(loop);
+    };
     loop();
+  }
+
+  drawFrame() {
+    const r = this.renderer;
+    if (this.labels.length) this.layoutLabels();
+    r.clear(); r.render(this.scene, this.camera);
+    if (this.hud.children.length) { r.clearDepth(); r.render(this.hud, this.hudCam); }
+  }
+
+  // ---------------- labels (movies) ----------------
+  /** A label image: rounded box, text in one or more lines → { tex, w, h } (w, h in CSS pixels). */
+  labelTexture(text, { px = 15, caption = false } = {}) {
+    const k = 3, pad = caption ? 12 : 7, lines = String(text).split('\n');
+    const font = `${caption ? 600 : 600} ${px * k}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    g.font = font;
+    const tw = Math.max(...lines.map(l => g.measureText(l).width)) / k, lh = px * 1.3;
+    const w = Math.ceil(tw + 2 * pad), h = Math.ceil(lines.length * lh + 2 * pad * 0.7);
+    c.width = w * k; c.height = h * k;
+    g.scale(k, k);
+    const r = Math.min(8, h / 2);
+    g.fillStyle = caption ? 'rgba(17, 24, 39, 0.78)' : 'rgba(17, 24, 39, 0.82)';
+    g.beginPath(); g.roundRect(0.5, 0.5, w - 1, h - 1, r); g.fill();
+    if (!caption) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1; g.stroke(); }
+    g.fillStyle = '#ffffff'; g.font = `${caption ? 600 : 600} ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    g.textBaseline = 'middle'; g.textAlign = 'center';
+    lines.forEach((l, i) => g.fillText(l, w / 2, pad * 0.7 + lh * (i + 0.5)));
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    return { tex, w, h };
+  }
+  /**
+   * labels: [{ target: 'caption' | 'nodes' | 'linkers' | 'block', text, type?, blockId?, pos?, size, from?, to? }];
+   * autoText(block) gives a block's own name when a label has no text of its own.
+   */
+  setLabels(list, autoText = () => '') {
+    for (const L of this.labels) { L.obj.parent?.remove(L.obj); L.obj.material.map.dispose(); L.obj.material.dispose(); L.obj.geometry?.dispose?.(); }
+    this.labels = [];
+    const PX = { S: 13, M: 16, L: 21, XL: 28 };
+    for (const lab of list) {
+      const px = PX[lab.size] || 16;
+      if (lab.target === 'caption') {
+        if (!lab.text) continue;
+        const { tex, w, h } = this.labelTexture(lab.text, { px: px * 1.25, caption: true });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
+        this.hud.add(mesh);
+        this.labels.push({ obj: mesh, lab, w, h, caption: true });
+        continue;
+      }
+      const blocks = (this.blocks || []).filter(g => {
+        const b = g.userData.block;
+        if (lab.target === 'block') return b.id === lab.blockId;
+        if (b.layer !== 0) return false; // stacked layers: label the first one only
+        if (lab.target === 'nodes') return b.kind === 'node' && (!lab.type || b.type === lab.type);
+        if (lab.target === 'linkers') return b.kind === 'edge';
+        return false;
+      });
+      const cache = new Map();
+      for (const g of blocks) {
+        const text = lab.text || autoText(g.userData.block);
+        if (!text) continue;
+        if (!cache.has(text)) cache.set(text, this.labelTexture(text, { px }));
+        const { tex, w, h } = cache.get(text);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false }));
+        sp.center.set(0.5, -0.35); sp.renderOrder = 999; // just above the block's centre, always on top
+        sp.position.set(...g.userData.block.centre);
+        g.add(sp);
+        this.labels.push({ obj: sp, lab, w, h });
+      }
+    }
+    this.layoutLabels();
+  }
+  /** Sizes and places labels in screen pixels (called every frame: the camera and zoom change in movies). */
+  layoutLabels() {
+    const W = this.host.clientWidth || 1, H = this.host.clientHeight || 1;
+    if (this.hudCam.right !== W || this.hudCam.top !== H) { Object.assign(this.hudCam, { left: 0, right: W, top: H, bottom: 0 }); this.hudCam.updateProjectionMatrix(); }
+    const persp = this.camera === this.persp;
+    const unit = persp ? 2 * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2)) / H : (this.orthoH / (this.ortho.zoom || 1)) / H;
+    const m = 16, caps = { top: [], bottom: [], 'top-left': [], 'top-right': [], 'bottom-left': [], 'bottom-right': [], center: [] };
+    for (const L of this.labels) {
+      if (!L.caption) {
+        // the block group may be scaled (building up): undo it so the label stays its size
+        const s = L.obj.parent?.scale.x || 1;
+        L.obj.scale.set(L.w * unit / s, L.h * unit / s, 1);
+        continue;
+      }
+      (caps[L.lab.pos] || caps.bottom).push(L);
+    }
+    for (const [pos, list] of Object.entries(caps)) {
+      let off = 0;
+      for (const L of (pos.startsWith('bottom') ? [...list].reverse() : list)) {
+        const x = pos.endsWith('left') ? m + L.w / 2 : pos.endsWith('right') ? W - m - L.w / 2 : W / 2;
+        const y = pos.startsWith('top') ? H - m - off - L.h / 2 : pos === 'center' ? H / 2 - off : m + off + L.h / 2;
+        L.obj.position.set(x, y, 0); L.obj.scale.set(L.w, L.h, 1);
+        off += L.h + 8;
+      }
+    }
+  }
+  /** Movie time t (s): each label shows between its from and to times; null shows them all. */
+  setLabelTime(t) {
+    for (const L of this.labels) {
+      const f = L.lab.from === '' || L.lab.from == null ? -Infinity : +L.lab.from, e = L.lab.to === '' || L.lab.to == null ? Infinity : +L.lab.to;
+      L.obj.visible = t == null || (t >= f && t <= e);
+    }
   }
 
   /** Click (without dragging) a tagged mesh → onPick(tag); hovering highlights the whole block. */
@@ -70,6 +184,18 @@ export class Viewer {
     };
     let down = null;
     el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    // labelling (movies): a click on any block of the assembled model → onBlockPick(its block info)
+    el.addEventListener('pointerup', e => {
+      if (!this.onBlockPick || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      const r = el.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, this.camera);
+      for (const h of ray.intersectObject(this.content, true)) {
+        let o = h.object;
+        while (o && !o.userData.block) o = o.parent;
+        if (o && o.visible) { this.onBlockPick(o.userData.block); return; }
+      }
+    });
     el.addEventListener('pointerup', e => {
       if (!this.onPick || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const pick = pickAt(e);
@@ -112,6 +238,7 @@ export class Viewer {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
+    Object.assign(this.hudCam, { left: 0, right: w, top: h, bottom: 0 }); this.hudCam.updateProjectionMatrix();
     this.persp.aspect = w / h;
     this.persp.updateProjectionMatrix();
     this.setOrthoFrustum();
@@ -150,8 +277,10 @@ export class Viewer {
   }
 
   clear() {
+    this.content.quaternion.identity(); this.content.position.set(0, 0, 0); this.isAssembly = false;
     this.pickCentres = [];
     this.blocks = []; this.buildSeq = null;
+    this.labels = this.labels.filter(L => L.caption);
     this.content.traverse(o => { o.geometry?.dispose(); });
     this.content.clear();
     this.ghosts.clear();
@@ -187,9 +316,43 @@ export class Viewer {
   /** The camera as plain numbers: where it is, what it looks at, the orthographic zoom. */
   getView() {
     const c = this.camera, t = this.controls.target;
-    return { pos: [c.position.x, c.position.y, c.position.z], target: [t.x, t.y, t.z], zoom: this.ortho.zoom };
+    return { pos: [c.position.x, c.position.y, c.position.z], target: [t.x, t.y, t.z], zoom: this.ortho.zoom, rot: this.modelQ.toArray() };
+  }
+  /** Turn the assembled model to quaternion q ([x, y, z, w]; null: as built). */
+  setModelRotation(q) {
+    if (q) this.modelQ.fromArray(q).normalize(); else this.modelQ.identity();
+    this.applyModelRotation();
+  }
+  applyModelRotation() {
+    if (!this.isAssembly) return;
+    this.content.quaternion.copy(this.modelQ);
+    this.content.position.copy(this.pivot).sub(this.pivot.clone().applyQuaternion(this.modelQ));
+  }
+  /** Turn the model by deg degrees about the x, y or z axis (through its centre); returns the new rotation. */
+  turnModel(axis, deg) {
+    const k = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[axis];
+    this.modelQ.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...k), deg * Math.PI / 180)).normalize();
+    this.applyModelRotation();
+    return this.modelQ.toArray();
+  }
+  /** The model's turn as angles about x, y, z (degrees, applied in that order). */
+  modelAngles() {
+    const e = new THREE.Euler().setFromQuaternion(this.modelQ, 'XYZ');
+    return [e.x, e.y, e.z].map(a => Math.round(a * 180 / Math.PI * 10) / 10 + 0);
+  }
+  /** Look straight along the x, y or z axis at the model's centre, keeping the distance (the model as built). */
+  lookAlong(axis) {
+    this.setModelRotation(null);
+    const t = this.isAssembly ? this.pivot.clone() : this.controls.target.clone();
+    const d = this.camera.position.distanceTo(this.controls.target) || 200;
+    const dir = { x: [1, 0, 0], y: [0, -1, 0], z: [0, -1e-4, 1] }[axis];
+    this.controls.target.copy(t);
+    this.camera.position.copy(t).addScaledVector(new THREE.Vector3(...dir).normalize(), d);
+    this.camera.lookAt(t);
+    this.controls.update();
   }
   setView(v) {
+    if (v.rot) this.setModelRotation(v.rot);
     this.camera.position.set(...v.pos);
     this.controls.target.set(...v.target);
     if (this.camera === this.ortho) { this.ortho.zoom = v.zoom ?? 1; this.ortho.updateProjectionMatrix(); }
@@ -386,7 +549,7 @@ export class Viewer {
       const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.add(v3.mul(v.pos, E), L.off);
-      startBlock(pos, { kind: 'node', layer: L.k, vi: patch.verts.indexOf(v) });
+      startBlock(pos, { kind: 'node', layer: L.k, vi: patch.verts.indexOf(v), id: `n|${L.k}|${v.key}`, type: v.type });
       const turn = look.siteRot?.node(v) || look.stack?.nodeRot?.(v);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
@@ -412,7 +575,7 @@ export class Viewer {
         tag = look.edit && L.k === 0 ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
         if (tag) this.pickCentres.push({ pick: tag, pos: v3.mul(v3.add(p, q), E / 2) });
         const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
-        startBlock(v3.mul(v3.add(a, b), 0.5), { kind: 'edge', layer: L.k, ends: this.buildEdges[n] });
+        startBlock(v3.mul(v3.add(a, b), 0.5), { kind: 'edge', layer: L.k, ends: this.buildEdges[n], id: `e|${L.k}|${patch.edgeKeys?.[n] ?? n}` });
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
         const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
@@ -457,6 +620,8 @@ export class Viewer {
     const box = new THREE.Box3().setFromObject(this.content);
     if (look.dim === 2) this.addGrid(Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 1.3, box.min.z);
     this.frame(box, look.keepView);
+    box.getCenter(this.pivot); this.isAssembly = true;
+    this.applyModelRotation();
   }
 
   /**
@@ -474,7 +639,7 @@ export class Viewer {
     r.setClearColor(0x000000, 0);
     r.setPixelRatio(k);
     r.setSize(w, h, false);
-    r.render(this.scene, this.camera);
+    this.drawFrame();
     const c = document.createElement('canvas');
     c.width = canvas.width; c.height = canvas.height;
     const ctx = c.getContext('2d');
@@ -485,7 +650,7 @@ export class Viewer {
     this.ghosts.visible = true;
     r.setPixelRatio(pr);
     r.setSize(w, h);
-    r.render(this.scene, this.camera);
+    this.drawFrame();
     return { width: img.width, height: img.height, data: img.data };
   }
 }

@@ -166,6 +166,15 @@
 <p>Your model stays the same when you switch tabs. In this tutorial, features that need the Advanced tab are marked <span class="advtag">Advanced tab</span>.</p>
 <figure><img src="img/02b-tabs.jpg" alt="The Simple and Advanced tabs at the top of the window, with the Simple tab selected" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 2.</b> The Simple tab.</figcaption></figure>
+<h3>Saving your work: sessions</h3>
+<p>The <span class="ui">Session ▾</span> menu at the top right (in every tab) keeps your work:</p>
+<ul>
+  <li><b>Autosave.</b> Your work is saved in the browser as you go. Close the page and come back later, and it's still there. Each visit is also kept under <b>Recent visits</b> (the last 10), so you can go back to earlier work.</li>
+  <li><span class="ui">⭐ Save in this browser…</span> keeps the current work under a name, such as <i>MOF-5 lab, period 3</i>.</li>
+  <li><span class="ui">💾 Save session to a file…</span> saves everything (the model, its parts, colors, print settings, your movie and its labels, and the camera) as one <code>.reticublox-session.json</code> file. Use it to move work to another computer, hand it in, or share a ready-made model with a class. <span class="ui">📂 Open a session file…</span> opens it again.</li>
+  <li><span class="ui">🆕 Start over</span> gives a clean slate. Opening a session or starting over never loses your current work, because it is autosaved first.</li>
+</ul>
+<p><b>Tip:</b> the browser history is only on that computer, in that browser. Students on shared computers should save a session file.</p>
 
 <!-- ================================================================== -->
 <h2 id="demo"><span class="partlabel">Part 3</span>Explore a demo model</h2>
@@ -343,6 +352,7 @@
 <h2 id="movies"><span class="partlabel">Part 12</span>Movies for lessons and talks</h2>
 <p>Click <span class="ui">🎬 Movies</span> at the top of the window (next to <span class="ui">Model builder</span>) to make a movie of the model on screen: turning, zooming in on details, or building itself up block by block. The model and the 3D view stay as they are; the left panel becomes the movie editor.</p>
 <ol class="steps">
+  <li>Position the model under <b>Position the model</b>: <span class="ui">X</span>, <span class="ui">Y</span> or <span class="ui">Z</span> looks straight along that axis, centred on the model, and <span class="ui">−1°</span> / <span class="ui">+1°</span> turn the model about x, y or z one degree at a time (hold a button to keep turning). This lines up a view exactly, for example straight down a channel or along a row of nodes.</li>
   <li>Set up the 3D view as you want the movie to start: drag to turn, scroll to zoom, and choose <span class="ui">Exact parts</span> or <span class="ui">Simple</span>, colors in <span class="ui">🎨 Style</span>, and the camera. Click <span class="ui">Start from the view on screen</span> to keep this view as the first frame.</li>
   <li>Add steps. They play one after another, each starting where the last one left off:
     <ul>
@@ -353,6 +363,7 @@
       <li><b>Build up</b> adds the blocks one at a time, from the middle outwards, each linker as soon as both its nodes are there. A movie with this step starts from an empty view, which shows how a framework grows from its building blocks.</li>
     </ul>
     Each step has its own time in seconds; ↑ and ↓ change the order. Or pick a <b>Ready-made movie</b>.</li>
+  <li>Add labels if you like. <span class="ui">+ Label nodes</span> and <span class="ui">+ Label linkers</span> name every node or linker (with its part name, or your own text, such as <i>zinc oxide cluster</i>), <span class="ui">+ Label one block…</span> labels the block you click, and <span class="ui">+ Caption</span> puts a title or an explanation at the top, bottom or a corner of the picture. Type formulas plainly: with <b>Chemical subscripts</b> on, Zn4O(CO2)6 appears as Zn₄O(CO₂)₆. Each label can show for the whole movie or between two times (in seconds).</li>
   <li>Press <span class="ui">▶ Preview</span> to watch it in the 3D view.</li>
   <li>Choose the resolution and frame rate, and press <span class="ui">● Record movie</span>. It records the 3D view while the movie plays and then saves a video file: MP4 in the Mac app, Chrome, Edge and Safari, or WebM in Firefox. Keep the window in front while it records.</li>
 </ol>
@@ -360,7 +371,7 @@
   <figcaption><b>Figure 22.</b> Making a movie: MOF-5 building itself up.</figcaption></figure>
 <div class="box tip"><span class="label">Ideas for lessons</span>
   <ul>
-    <li>Build up one MOF-5 cage, then turn it: students see the nodes and linkers come together into the cube.</li>
+    <li>Build up one MOF-5 cage, then turn it: students see the nodes and linkers come together into the cube. Label the nodes Zn₄O(CO₂)₆ and the linkers BDC, and add a caption with the formula.</li>
     <li>Fly from the whole framework to one metal cluster, pause, and fly back out.</li>
     <li>Record the same movie with the generic blocks and with the molecular model, to compare the net with the real chemistry.</li>
     <li>For a 2D COF, turn on layer stacking first, then build up and tilt to show the layers.</li>
@@ -567,13 +578,13 @@
   <dt>A card says "⚠ angles off" or "doesn't fit the net"</dt>
   <dd>The block's arms don't point along the net's edges. Set <b>Arm directions</b> to <b>Match the net (recommended)</b>, or choose a molecule with the right number of connection points.</dd>
   <dt>Two parts push apart instead of sticking</dt>
-  <dd>A magnet is in the wrong way round. Check it with a reference magnet (Part 12). Nodes are N out and linkers S out.</dd>
+  <dd>A magnet is in the wrong way round. Check it with a reference magnet (Part 13). Nodes are N out and linkers S out.</dd>
   <dt>The magnets fall out</dt>
   <dd>Reduce the clearance in <b>Print &amp; magnet settings</b> and reprint, or add a drop of superglue. If they don't fit at all, measure the magnets and enter their real size.</dd>
   <dt>The Mac app says it is from an unidentified developer, or "is damaged"</dt>
   <dd>Right-click the app and choose <b>Open</b>. If it says the app is damaged, run <code>xattr -cr /Applications/Reticublox.app</code> once in Terminal.</dd>
   <dt>My work disappeared</dt>
-  <dd>Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the Mac app. Use <span class="ui">Save…</span> (Advanced tab) to keep a design as a file.</dd>
+  <dd>Look in <span class="ui">Session ▾</span>: your recent visits are autosaved there. Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the Mac app. Use <span class="ui">Session ▾ › Save session to a file…</span> to keep it as a file you can open anywhere.</dd>
 </dl>
 
 <!-- ================================================================== -->
