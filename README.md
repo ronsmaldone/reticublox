@@ -332,6 +332,25 @@ The app expands the coordinates by the space group's symmetry, joins the vertice
 - **Data source:** nothing from RCSR is bundled with Reticublox. The Mac app downloads RCSR's data file from rcsr.net on your computer; on the website you load it yourself.
 - **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.
 
+## Simplify prints (fewer prints and magnets)
+A big model needs many prints and magnets. **Simplify prints** (top of *Parts to print*, in both tabs) fuses blocks into bigger pieces. Where two blocks of one piece meet, the joint is solid plastic, with no magnets. Magnets are only needed where pieces meet.
+
+| Choice | What is printed as one piece | Example: MOF-5, 3 × 3 × 3 cells |
+|---|---|---|
+| Separate blocks | every node and every linker | 81 prints, 270 magnets |
+| Nodes with linkers attached | each node with linkers fixed to it; each linker goes with one of its two nodes, the same way round everywhere, so most pieces are alike | 27 prints, 162 magnets |
+| One print per unit cell | all the blocks of a unit cell | |
+| One print per 2 × 2 × 2 cells (2 × 2 for a layer) | bigger chunks, such as a whole cage | |
+| Whole model as one print | the model on screen (each stacked layer is one piece); its open ends are sealed, so it needs no magnets | 1 print, 0 magnets |
+
+- **Same pieces, counted once:** pieces that are turned or moved copies of each other are found automatically, using each block's own symmetry. The print list then says how many of each to print (*Print A ×8, Print B ×12…*). The 3D view shows each kind of piece in its own color.
+- **Exact fit:** pieces are made from the exact parts, placed exactly as in the assembled model, so they fit together like the separate blocks did. Where two blocks are fused, they overlap by 0.6 mm so the plastic joins into one solid. A group whose blocks don't touch (some unit cells of a crystal) is printed as the pieces that are joined.
+- **Magnet poles:** each magnet keeps the pole of the block it's on (node arms N-out, linker ends S-out; in a linker-free net, dark nodes N-out and light ones S-out). The print list gives the count of each pole for every piece.
+- **Files:** each piece has STL and, for molecular models, multicolor 3MF downloads. **Download all** puts them in `fused/` with the assembly guide.
+- **Big pieces:** large 3D pieces need supports (tree supports work well). A warning appears when a piece is longer than 250 mm, bigger than most print beds.
+- **Single print (STL)**, next to *Download all*, saves the whole model on screen as one STL file: every block where it is in the assembled model, all joints solid, open ends sealed, and stacked layers joined through their posts. It's one solid piece with no magnets, for a display model. It works whatever Simplify prints is set to, and says the size and roughly how much PLA it needs. It warns when the model is over 250 mm, or when parts of it don't touch (so the file holds more than one piece).
+- **What it changes:** the choice is saved with the model, in sessions and in build packages. Movies and ✎ Edit blocks still show the separate blocks.
+
 ## Magnets and polarity
 - In the 3D view the inside of every magnet pocket is lime green (in the parts, the assembled model and the simple sketch), so it is easy to see where each magnet goes. The STL and 3MF files are not coloured by this.
 - Each arm ends in a flared tip with a blind pocket for a disc magnet. The default is 6 × 3 mm with 0.15 mm clearance; you can change this under **Print settings**.

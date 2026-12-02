@@ -6,6 +6,7 @@ import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from '
 import {
   initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
   makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadius, buildColorBodies, elementColor, FITTING_COLOR, stackPosts,
+  buildFused, buildFusedColorBodies, fusedArms, fusedPairs, freeFuseCache,
 } from './geometry.js';
 import { write3MF } from './threemf.js';
 import {
@@ -1071,6 +1072,7 @@ function finishPackage(pkg) {
   if (!state.asm) throw new Error('The model could not be built: see the messages under the 3D view.');
   if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; } else if (pkg.reps) state.asm.reps = pkg.reps;
   state.asm.edits = pkg.edits || null;
+  if (pkg.fuse) state.asm.fuse = pkg.fuse;
   if (pkg.name) state.asm.title = pkg.name.split(' — ')[0]; // shown in Session ▸ history
   syncRepsSelect();
   state.view = 'assembly'; state.selected = null;
@@ -1094,6 +1096,7 @@ function makePackage(name) {
     ...(a?.reps === 0 && a.unit ? { unit: a.unit } : a ? { reps: a.reps } : {}),
     ...(a?.edits && editCount() ? { edits: a.edits } : {}),
     ...(state.stack.on && W.dim === 2 ? { stack: { ...state.stack } } : {}),
+    ...(a?.fuse ? { fuse: a.fuse } : {}),
   };
 }
 /** The Size menu offers the demo unit when the model has one. */
@@ -1359,6 +1362,7 @@ function assemble(netKey, mode, specs, crystalScale = null) {
   if (selSlot) state.selected = selSlot === 'edge' ? linker : nodes[selSlot] ?? null;
   if (!state.parts.some(p => p.id === state.selected)) state.selected = null;
   state.asm = { net: netKey, nodes, linker, partSlot, ...(fit ? { fit } : {}), ...(stack ? { stack: stack.plan } : {}), reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  if (prev?.fuse) state.asm.fuse = prev.fuse; // the Simplify prints choice stays
   if (prev && prev.net === netKey && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
   if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
   else undoStack = [];
@@ -1393,7 +1397,7 @@ function showBlock(spec, key) {
   } catch (e) { console.error(e); setWarnings([`Could not build this block: ${e.message}`]); }
 }
 
-function refreshView() { drawView(); renderStylePanel(); renderPrintList(); }
+function refreshView() { drawView(); renderStylePanel(); renderPrintList(); renderFuseBox(); }
 function drawView() {
   $$('#viewMode button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
   $('#repsWrap').style.display = state.view === 'assembly' ? '' : 'none';
@@ -1505,7 +1509,14 @@ $('#dlAll').addEventListener('click', async () => {
   if (!state.parts.length) return;
   status('Building STL files…');
   const zip = new JSZip();
+  const F = fusePlanNow, inFused = new Set(F ? F.types.filter(T => !T.single).flatMap(T => T.members.map(m => m.key)) : []);
+  const singles = new Set(F ? F.types.filter(T => T.single).map(T => T.part.id) : []);
+  if (F) for (const T of F.types.filter(T => !T.single)) {
+    zip.file(`fused/${fusedFile(T)}`, fusedSTL(T));
+    if (T.model) zip.file(`fused/${fusedFile(T).replace(/\.stl$/, '_multicolor.3mf')}`, await fused3MF(T));
+  }
   for (const p of state.parts) {
+    if (F && inFused.has(p.id) && !singles.has(p.id)) continue; // only printed as part of a fused print
     zip.file(fileName(p), stlBuffer(p));
     if (p.spec.model) { // multicolour print: a 3MF, and one STL per colour (they line up) for other slicers
       const base = fileName(p).replace(/\.stl$/, '');
@@ -1535,9 +1546,10 @@ function edgeLinker(a, an, patch, n) {
   const [pa, pb, ia, ib] = patch.edges[n];
   return fitClass(a.fit, patch.verts[ia].type, patch.verts[ib].type, v3.len(v3.sub(pb, pa)))?.id ?? a.linker;
 }
-function printList() {
+function printList(separate = false) {
   const a = state.asm;
   if (!a) return null;
+  if (!separate && fusePlanNow) return fusePlanNow.list;
   const an = net(a.net);
   const patch = buildPatch(an, a.reps || 2, a.edits, a.reps === 0 ? a.unit : null);
   const st = an.dim === 2 && a.stack ? a.stack : null;
@@ -1570,7 +1582,7 @@ function renderPrintList() {
   el.innerHTML = `<div class="bomhead"><b>To build the model on screen</b><button class="ghost small" id="copyList" title="Copy this list as text">Copy</button></div>
     <span class="hint">${L.scope}</span>
     <table><tr><th>Print</th><th>Pole</th><th class="num">Magnets each</th><th class="num">Number</th></tr>
-    ${L.rows.map(r => `<tr><td>${esc(r.part.spec.name)}</td><td>${polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
+    ${L.rows.map(r => `<tr><td>${esc(r.part.spec.name)}</td><td>${r.poles ? poleTags(r.poles) : polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
     <tr class="tot"><td>Prints in all</td><td></td><td></td><td class="num">${L.prints}</td></tr>
     <tr class="tot"><td>Magnets in all</td><td></td><td></td><td class="num">${L.magnets}</td></tr></table>
     ${lastBomHint ? `<div class="hint">${lastBomHint}</div>` : ''}`;
@@ -1588,7 +1600,7 @@ function printListText() {
   const L = printList(); if (!L) return '';
   const w = Math.max(...L.rows.map(r => r.part.spec.name.length), 14);
   return [`Reticublox print list (${L.scope})`, '',
-    ...L.rows.map(r => `${r.part.spec.name.padEnd(w)}  ${r.pol}-out  ${String(r.magnets).padStart(2)} magnets each  x ${r.count}`),
+    ...L.rows.map(r => `${r.part.spec.name.padEnd(w)}  ${r.poles ? `${r.poles.N} N-out + ${r.poles.S} S-out` : `${r.pol}-out`}  ${String(r.magnets).padStart(2)} magnets each  x ${r.count}`),
     '', `${'Prints in all'.padEnd(w)}  ${L.prints}`, `${'Magnets in all'.padEnd(w)}  ${L.magnets}`].join('\n');
 }
 $('#bom').addEventListener('click', async e => {
@@ -1622,7 +1634,8 @@ function showAssembly() {
   }
   const lp = part(a.linker);
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
-  const exactLook = p => state.asmLook === 'exact' ? {
+  const fusing = fuseMode() !== 'none';
+  const exactLook = p => state.asmLook === 'exact' || fusing || forceExact ? {
     mesh: meshFor(p.spec, 'part' + p.id, true).rest, pocket: meshFor(p.spec, 'part' + p.id, true).pocket, dirs: p.spec.arms.map(x => x.netDir || x.dir),
     bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.rest, color: hexNum(b.color) })) : null,
   } : {};
@@ -1663,15 +1676,29 @@ function showAssembly() {
       return an.linkPose?.[ka[3]]?.[k]?.R || null;
     },
   } : null;
-  viewer.showAssembly(patch, { stack: stackLook, siteRot,
+  const look = { stack: stackLook, siteRot,
     edge: E, nodeLook, dim: an.dim, direct: !lp, edit: state.editing,
     P: { ...state.P, flareR: effectiveFlareRadius(state.P) },
     linker: linkerLook,
     // each linker: the print its edge class needs, as its stacking variant in a stacked layer
     linkOf: lp ? (n, d, L) => { const id = edgeLinker(a, an, patch, n); return linkVariant((st && st.linkVar[`${id}@${dirKey(d)}|${L.parity}`]) || id); } : null,
     finish: state.style.finish, keepView,
-  });
+  };
+  viewer.showAssembly(patch, look);
+  // where every block sits (exact parts only): for fused and single prints
+  const placed = (viewer.blocks || []).map(g => g.userData.block).filter(b => b.kind === 'node' || b.kind === 'edge');
+  lastPoses = placed.some(b => b.pose) ? placed : null;
   setWarnings([]);
+  // Simplify prints: group the blocks just placed into fused prints; the builder shows them (each print
+  // type a color of its own), Movies and editing show the blocks
+  fusePlanNow = null;
+  if (fusing) {
+    try {
+      fusePlanNow = makeFusePlan(patch, !lp);
+      if (!state.editing && state.section !== 'movies') viewer.showAssembly(patch, { ...look, fused: fusePlanNow.copies });
+      else if (state.asmLook !== 'exact') { for (const l of Object.values(nodeLook)) delete l.mesh; for (const l of Object.values(variantLook)) delete l.mesh; if (linkerLook) delete linkerLook.mesh; viewer.showAssembly(patch, look); }
+    } catch (e) { console.error(e); fusePlanNow = null; setWarnings([`Could not fuse the prints: ${e.message}`]); }
+  }
   // notes for the print list (the list itself is computed from the model: see printList)
   const spans = a.fit && !an.crystal ? a.fit.classes.map(c => c.L * E) : null;
   const edgeNote = spans && Math.max(...spans) - Math.min(...spans) > 0.5
@@ -1692,6 +1719,265 @@ $('#asmReps').addEventListener('change', e => {
   state.asm.reps = +e.target.value; save(); refreshView();
 });
 
+
+// =====================================================================
+//  Simplify prints: fuse blocks into bigger prints (fewer prints and magnets)
+// =====================================================================
+// Groups of blocks, each printed as one piece: where two blocks of a group meet, the joint is solid (no
+// magnets); only the joints between prints keep their magnets. The blocks keep the exact places they have
+// in the assembled model (the viewer's poses), so fused prints fit together exactly like the blocks.
+//   stars: each node with linkers attached (each linker goes with one of its two nodes, the same way
+//          round everywhere, so the units are alike); cell1 / cell2: one print per unit cell or per
+//          2×2×2 cells (2×2 for layers), linkers between them attached the same way; whole: the whole model
+//          (each stacked layer) as one print.
+const FUSE_MODES = {
+  none: { label: 'Separate blocks', help: 'Every node and linker is its own print, joined by magnets.' },
+  stars: { label: 'Nodes with linkers attached', help: 'Each node is printed with linkers attached, so linkers need no magnets at that end.', linkers: true },
+  cell1: { label: 'One print per unit cell', help: 'All the blocks of each unit cell are printed as one piece.' },
+  cell2: { label: 'One print per 2 × 2 × 2 cells', label2: 'One print per 2 × 2 cells', help: 'Bigger pieces: 2 × 2 × 2 unit cells (2 × 2 for a layer) printed as one piece.' },
+  whole: { label: 'Whole model as one print', help: 'The model on screen as a single piece: no magnets at all (each stacked layer is one print).' },
+};
+const FUSE_COLORS = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#a0cbe8'];
+const fuseMode = () => (state.asm && FUSE_MODES[state.asm.fuse] ? state.asm.fuse : 'none');
+let fusePlanNow = null, lastPoses = null, forceExact = false;
+const fuseMeshCache = new Map();
+const det3 = R => R[0][0] * (R[1][1] * R[2][2] - R[1][2] * R[2][1]) - R[0][1] * (R[1][0] * R[2][2] - R[1][2] * R[2][0]) + R[0][2] * (R[1][0] * R[2][1] - R[1][1] * R[2][0]);
+const mulRT = (R, v) => [0, 1, 2].map(c => R[0][c] * v[0] + R[1][c] * v[1] + R[2][c] * v[2]); // Rᵀ v
+const mulRTR = (A, B) => [0, 1, 2].map(i => [0, 1, 2].map(j => A[0][i] * B[0][j] + A[1][i] * B[1][j] + A[2][i] * B[2][j])); // Aᵀ B
+const mulRR = (A, B) => [0, 1, 2].map(i => [0, 1, 2].map(j => A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]));
+const apR = (R, v) => [0, 1, 2].map(i => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
+const symCache = new Map();
+/** The turns (proper rotations, row-major) that leave a print unchanged: its arms onto its arms and, for a
+ *  molecular model, its atoms onto atoms of the same element. Always includes "no turn". */
+function partSyms(id) {
+  const p = state.parts.find(q => q.id === id), I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  if (!p) return [I];
+  const ck = id + JSON.stringify(state.P);
+  if (symCache.has(ck)) return symCache.get(ck);
+  const spec = p.spec, out = [I];
+  // feature points: arm tips, and the atoms of a molecular model
+  const pts = [...spec.arms.map(a => ({ k: 'arm', p: armTip(a), d: v3.norm(a.dir) })), ...(spec.model ? spec.model.atoms.map(a => ({ k: a.el, p: a.p })) : [])];
+  const on = (Q, x) => pts.some(y => y.k === x.k && v3.len(v3.sub(apR(Q, x.p), y.p)) < 0.3 && (!x.d || v3.dot(apR(Q, x.d), y.d) > 0.999));
+  const ok = Q => !(spec.stack?.posts?.length) && pts.every(x => on(Q, x));
+  const frame = (u, w) => { const x = v3.norm(u), z = v3.norm(v3.cross(u, w)), y = v3.cross(z, x); return [x, y, z]; }; // rows
+  const p0 = pts[0], L0 = v3.len(p0.p);
+  const p1 = pts.find(x => v3.len(v3.cross(x.p, p0.p)) > 0.1 * L0 * Math.max(1e-6, v3.len(x.p)));
+  if (!p1) { out.linear = { d: v3.norm(p0.d), flip: !(spec.stack?.posts?.length) && pts.every(x => pts.some(y => y.k === x.k && v3.len(v3.add(x.p, y.p)) < 0.3)) }; symCache.set(ck, out); return out; } // a straight rod: any turn about its axis
+  const Fa = frame(p0.p, p1.p), dp = v3.dot(p0.p, p1.p), L1 = v3.len(p1.p);
+  for (const q0 of pts) {
+    if (q0.k !== p0.k || Math.abs(v3.len(q0.p) - L0) > 0.3) continue;
+    for (const q1 of pts) {
+      if (q1 === q0 || q1.k !== p1.k || Math.abs(v3.len(q1.p) - L1) > 0.3 || Math.abs(v3.dot(q0.p, q1.p) - dp) > 0.5) continue;
+      const Fb = frame(q0.p, q1.p);
+      const Q = [0, 1, 2].map(i => [0, 1, 2].map(j => Fb[0][i] * Fa[0][j] + Fb[1][i] * Fa[1][j] + Fb[2][i] * Fa[2][j])); // Fbᵀ Fa
+      if (out.some(R => R.flat().every((x, k) => Math.abs(x - Q.flat()[k]) < 1e-3))) continue;
+      if (ok(Q)) out.push(Q);
+      if (out.length >= 48) break;
+    }
+  }
+  symCache.set(ck, out);
+  return out;
+}
+const lexPos = d => { for (const x of d) { if (x > 1e-6) return true; if (x < -1e-6) return false; } return true; };
+
+/** The fused prints of the model just drawn: { copies (for the viewer), types, list (print list) }. */
+function makeFusePlan(patch, direct) {
+  const mode = fuseMode(), a = state.asm, an = net(a.net);
+  const part = id => state.parts.find(p => p.id === id);
+  const blocks = (viewer.blocks || []).map(g => g.userData.block).filter(b => b.kind === 'node' || b.kind === 'edge');
+  // which group each node is in
+  const cellOf = vi => patch.verts[vi].key.split(',').slice(0, 3).map(Number);
+  const nodes = blocks.filter(b => b.kind === 'node');
+  const lo = [0, 1, 2].map(c => Math.min(...nodes.map(b => cellOf(b.vi)[c])));
+  const nodeKey = b => {
+    if (mode === 'stars') return b.id;
+    if (mode === 'whole') return 'L' + b.layer;
+    const s = mode === 'cell2' ? 2 : 1, c = cellOf(b.vi);
+    return `L${b.layer}|${c.map((x, i) => Math.floor((x - lo[i]) / s)).join(',')}`;
+  };
+  const groupOfNode = new Map(nodes.map(b => [`${b.layer}|${b.vi}`, nodeKey(b)]));
+  const groups = new Map();
+  const put = (k, b) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); };
+  let unposed = 0;
+  for (const b of blocks) {
+    const p = part(b.partId);
+    if (!b.pose || !p) { unposed++; continue; }
+    if (b.kind === 'node') { put(groupOfNode.get(`${b.layer}|${b.vi}`), b); continue; }
+    const [ia, ib] = b.ends, ga = groupOfNode.get(`${b.layer}|${ia}`), gb = groupOfNode.get(`${b.layer}|${ib}`);
+    put(ga === gb || gb == null ? ga : ga == null ? gb : lexPos(b.dir) ? ga : gb, b); // a linker between two prints goes with one of them, the same way round everywhere
+  }
+  // each block as a member: its print, pose and magnet pole (nodes N-out, or alternating in a linker-free
+  // net; linkers S-out; stacking posts N up, S down)
+  const pole = b => (b.kind === 'edge' ? 'S' : direct && b.color === 1 ? 'S' : 'N');
+  const r2 = x => Math.round(x * 5) / 5, r3 = x => Math.round(x * 50) / 50;
+  // a group is printed as the pieces that are actually joined (blocks of one cell need not touch)
+  const pieces = [];
+  for (const [gk, mem] of groups) {
+    const ms = mem.map(b => ({ b, spec: part(b.partId).spec, key: b.partId, at: b.pose.at, R: b.pose.R, pole: pole(b) }));
+    const up = ms.map((_, i) => i), find = i => (up[i] === i ? i : (up[i] = find(up[i])));
+    for (const [i, , j] of fusedPairs(ms)) up[find(i)] = find(j);
+    const comp = new Map();
+    ms.forEach((m, i) => { const r = find(i); if (!comp.has(r)) comp.set(r, []); comp.get(r).push(m); });
+    [...comp.values()].forEach((c, n) => pieces.push([comp.size > 1 ? `${gk}#${n}` : gk, c]));
+  }
+  const types = new Map(), copies = [];
+  for (const [gk, ms] of pieces) {
+    const mem = ms.map(m => m.b);
+    // anchor: a node (of the lowest print id) nearest the middle; the print's shape is described in its frame,
+    // so prints that are turned or moved copies of each other are recognised as the same print
+    const ctr = ms.reduce((s, m) => v3.add(s, v3.mul(m.at, 1 / ms.length)), [0, 0, 0]);
+    const cands = ms.filter(m => m.b.kind === 'node'), pool = cands.length ? cands : ms;
+    const minId = Math.min(...pool.map(m => m.key)), withId = pool.filter(m => m.key === minId);
+    const dmin = Math.min(...withId.map(m => v3.len(v3.sub(m.at, ctr))));
+    const anchors = withId.filter(m => v3.len(v3.sub(m.at, ctr)) < dmin + 0.5).slice(0, 24);
+    // (the anchor block's own symmetry turns count too: a print turned 90° about a cubic node is the same print)
+    let best = null;
+    for (const A0 of anchors) for (const Q of partSyms(A0.key)) {
+      const A = { ...A0, R: mulRR(A0.R, Q) };
+      const rel = ms.map(m => ({ ...m, at: mulRT(A.R, v3.sub(m.at, A.at)), R: mulRTR(A.R, m.R) }));
+      // each block up to its own symmetry: the smallest way of writing its turn
+      const turnKey = m => {
+        const sy = partSyms(m.key);
+        if (sy.linear) { let ax = apR(m.R, sy.linear.d); if (sy.linear.flip && !lexPos(ax.map(r3))) ax = v3.mul(ax, -1); return 'ax' + ax.map(r3).join(); }
+        return sy.map(Qm => mulRR(m.R, Qm).flat().map(r3).join()).sort()[0];
+      };
+      const sig = (det3(A.R) < 0 ? '-' : '+') + rel.map(m => `${m.key}${m.pole}|${m.at.map(r2)}|${turnKey(m)}`).sort().join(';');
+      if (!best || sig < best.sig) best = { sig, A, rel };
+    }
+    if (!types.has(best.sig)) types.set(best.sig, { sig: best.sig, members: best.rel, world: ms, count: 0, layer: mem[0].layer });
+    const T = types.get(best.sig);
+    T.count++;
+    copies.push({ sig: best.sig, at: best.A.at, R: best.A.R, centre: ctr, id: 'f|' + gk, layer: mem[0].layer });
+  }
+  // each print type: its solid (built once, in its anchor's frame), magnets and name
+  const P = state.P, list = [...types.values()].sort((x, y) => y.members.length - x.members.length || y.count - x.count);
+  const solids = new Map(); // block solids shared by the prints
+  try {
+  list.forEach((T, i) => {
+    T.fused = fusedArms(T.members);
+    T.seal = mode === 'whole' && T.members.length > 1; // nothing to join: no pockets (stacking posts keep theirs)
+    T.poles = { N: 0, S: 0 };
+    T.members.forEach((m, k) => {
+      if (!T.seal) m.spec.arms.forEach((_, j) => { if (!T.fused[k].has(j)) T.poles[m.pole]++; });
+      for (const post of stackPosts(m.spec)) T.poles[post.dir[2] > 0 ? 'N' : 'S']++;
+    });
+    T.magnets = T.poles.N + T.poles.S;
+    const nN = T.members.filter(m => m.b.kind === 'node').length, nL = T.members.length - nN;
+    T.single = T.members.length === 1;
+    T.part = T.single ? part(T.members[0].key) : null;
+    T.letter = String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
+    T.desc = `${nN ? `${nN} node${nN > 1 ? 's' : ''}` : ''}${nN && nL ? ' + ' : ''}${nL ? `${nL} linker${nL > 1 ? 's' : ''}` : ''}`;
+    T.name = T.single ? T.part.spec.name : `Print ${T.letter}: ${T.desc}`;
+    T.color = FUSE_COLORS[i % FUSE_COLORS.length];
+    T.model = T.members.some(m => m.spec.model);
+    const ck = `${T.sig}|${T.seal}|${JSON.stringify(P)}|${T.members.map(m => m.key).join()}`;
+    if (!fuseMeshCache.has(ck)) {
+      if (T.single) { const m = meshFor(T.part.spec, 'part' + T.part.id, true); fuseMeshCache.set(ck, m); }
+      else { const solid = buildFused(T.members, P, { seal: T.seal, cache: solids }); fuseMeshCache.set(ck, solidToMesh(solid)); solid.delete(); }
+    }
+    T.mesh = fuseMeshCache.get(ck);
+    const bb = T.mesh.bbox; T.size = [0, 1, 2].map(c => bb.max[c] - bb.min[c]);
+  });
+  } finally { freeFuseCache(solids); }
+  if (fuseMeshCache.size > 400) fuseMeshCache.clear();
+  for (const c of copies) { const T = types.get(c.sig); Object.assign(c, { positions: T.mesh.rest, pocket: T.mesh.pocket, color: hexNum(T.color), type: T.letter }); }
+  const rows = list.map(T => ({ part: { id: T.single ? T.part.id : 'fused' + T.letter, spec: { name: T.name, kind: 'fused' } }, pol: T.poles.S && T.poles.N ? 'N+S' : T.poles.S ? 'S' : 'N', poles: T.single ? null : T.poles, count: T.count, magnets: T.magnets, type: T }));
+  const sep = printList(true);
+  return {
+    types: list, copies, unposed,
+    list: {
+      rows, prints: rows.reduce((n, r) => n + r.count, 0), magnets: rows.reduce((n, r) => n + r.count * r.magnets, 0),
+      scope: `${sep?.scope || ''}, simplified: ${FUSE_MODES[mode].label.toLowerCase()}`, sep,
+    },
+  };
+}
+const poleTags = p => [p.N ? `<span class="tag N" title="${p.N} magnet${p.N > 1 ? 's' : ''} with the north pole facing out">${p.N} N</span>` : '', p.S ? `<span class="tag S" title="${p.S} magnet${p.S > 1 ? 's' : ''} with the south pole facing out">${p.S} S</span>` : ''].join(' ') || '—';
+
+/** The Simplify prints box (parts panel): the choice, what it saves, and the fused prints to download. */
+function renderFuseBox() {
+  const box = $('#fuseBox'); if (!box) return;
+  const a = state.asm;
+  if (!a) { box.innerHTML = ''; return; }
+  const mode = fuseMode(), direct = !a.linker, dim = net(a.net).dim;
+  const opts = Object.entries(FUSE_MODES).filter(([, m]) => !(m.linkers && direct));
+  const F = fusePlanNow, sep = F?.list.sep;
+  const big = F ? F.types.filter(T => !T.single && Math.max(...T.size) > 250) : [];
+  box.innerHTML = `<label class="fusehead"><b>Simplify prints</b>
+      <select id="fuseSel" title="Fuse blocks into bigger prints: fewer prints and magnets">${opts.map(([k, m]) => `<option value="${k}" ${k === mode ? 'selected' : ''} title="${esc(m.help)}">${esc(dim === 2 && m.label2 ? m.label2 : m.label)}</option>`).join('')}</select></label>
+    ${F ? `<p class="fusesave">${sep ? `${sep.prints} prints and ${sep.magnets} magnets → <b>${F.list.prints} prints and ${F.list.magnets} magnets</b>` : ''}</p>
+      <ul class="parts fused">${F.types.filter(T => !T.single).map(T => `<li data-fused="${T.letter}"><span class="pname"><i class="swatch" style="background:${T.color}"></i>Print ${T.letter}</span>
+        <span class="pmeta">${esc(T.desc)} · ${T.size.map(x => fmt(x, 0)).join(' × ')} mm · ${T.magnets} magnet${T.magnets === 1 ? '' : 's'}${T.poles.N && T.poles.S ? ` (${T.poles.N} N-out, ${T.poles.S} S-out)` : ''} · print × ${T.count}</span>
+        <span class="pact">${T.model ? '<button data-fact="3mf" title="Multicolor print: one part per color">3MF</button>' : ''}<button data-fact="stl" title="Download STL">STL</button></span></li>`).join('')}</ul>
+      <p class="hint">${state.section === 'movies' ? 'Movies show the separate blocks. ' : state.editing ? 'Editing shows the separate blocks. ' : 'Each color in the 3D view is one kind of print. '}Joints inside a print are solid; magnets only where prints meet. Each magnet keeps its block's pole (${a.linker ? 'node arms N out, linker ends S out' : 'dark nodes N out, light S out'}).${dim === 3 || F.types.some(T => !T.single && T.size[2] > 30) ? ' Big 3D pieces need supports (tree supports work well).' : ''}${big.length ? ` ⚠ ${big.map(T => T.letter).join(', ')} ${big.length > 1 ? 'are' : 'is'} over 250 mm: bigger than most print beds. Choose smaller pieces or a smaller scale.` : ''}${F.unposed ? ` ${F.unposed} block${F.unposed > 1 ? 's' : ''} could not be placed exactly and ${F.unposed > 1 ? 'are' : 'is'} left out.` : ''}</p>`
+    : `<p class="hint">${esc(FUSE_MODES[mode].help)} Fewer prints and magnets: choose how to fuse blocks into bigger pieces.</p>`}`;
+}
+$('#fuseBox')?.addEventListener('change', e => {
+  if (e.target.id !== 'fuseSel' || !state.asm) return;
+  state.asm.fuse = e.target.value === 'none' ? undefined : e.target.value;
+  state.view = 'assembly';
+  status('Fusing prints…');
+  setTimeout(() => { try { save(); renderParts(); redrawKeep(); } finally { status('Ready'); } }, 20);
+});
+/** A fused print's files: the print as it sits in the model (so layers lie flat), on the build plate. */
+function fusedSTL(T) {
+  const solid = buildFused(T.world, state.P, { seal: T.seal }), b = solid.boundingBox();
+  const out = solid.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]); solid.delete();
+  const m = solidToMesh(out); out.delete();
+  return meshToSTL(m.positions, T.name);
+}
+async function fused3MF(T) {
+  const bodies = buildFusedColorBodies(T.world, state.P, elColorOf, { seal: T.seal });
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const b of bodies) { const bb = b.solid.boundingBox(); lo = lo.map((x, i) => Math.min(x, bb.min[i])); hi = hi.map((x, i) => Math.max(x, bb.max[i])); }
+  const sh = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]];
+  const out = bodies.map(b => { const s = b.solid.translate(sh); b.solid.delete(); const mesh = s.getMesh(); s.delete(); return { name: bodyName(b), color: b.color, mesh }; });
+  return write3MF(T.name, out);
+}
+const fusedFile = T => `${safeName(`Print_${T.letter}_${T.desc}`)}.stl`;
+$('#fuseBox')?.addEventListener('click', async e => {
+  const b = e.target.closest('[data-fact]'); if (!b) return;
+  const T = fusePlanNow?.types.find(t => t.letter === b.closest('[data-fused]').dataset.fused); if (!T) return;
+  status('Building the print…'); await new Promise(r => setTimeout(r, 20));
+  try {
+    if (b.dataset.fact === 'stl') downloadBlob(new Blob([fusedSTL(T)], { type: 'model/stl' }), fusedFile(T));
+    else downloadBlob(await fused3MF(T), fusedFile(T).replace(/\.stl$/, '_multicolor.3mf'));
+    status('Ready');
+  } catch (err) { console.error(err); status('Print failed: ' + err.message); }
+});
+
+// ---------------- Single print: the whole model on screen as one STL ----------------
+// Every block placed as in the assembled model, every joint fused, open ends sealed (no magnets) and stacked
+// layers joined through their posts: one solid to print (big 3D models need supports).
+async function exportSingle() {
+  const a = state.asm; if (!a) return;
+  status('Building the single print…');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    if (state.view !== 'assembly') { state.view = 'assembly'; renderParts(); redrawKeep(); } // the model on screen
+    let forced = false;
+    if (!lastPoses) { forced = true; forceExact = true; try { redrawKeep(); } finally { forceExact = false; } } // the sketch view has no exact places
+    const poses = lastPoses;
+    if (forced) redrawKeep();
+    if (!poses) throw new Error('the blocks could not be placed exactly');
+    const part = id => state.parts.find(p => p.id === id);
+    const members = poses.filter(b => b.pose && part(b.partId)).map(b => ({ spec: part(b.partId).spec, key: b.partId, at: b.pose.at, R: b.pose.R }));
+    const left = poses.length - members.length;
+    const solid = buildFused(members, state.P, { seal: true, joinPosts: true });
+    const pieces = solid.decompose(), nPieces = pieces.length; pieces.forEach(x => x.delete());
+    const b = solid.boundingBox(), out = solid.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]); solid.delete();
+    const m = solidToMesh(out); out.delete();
+    const size = [0, 1, 2].map(c => b.max[c] - b.min[c]);
+    const name = a.net === 'cif' && state.cif ? state.cif.name : a.title || a.net.replace('_t', '');
+    downloadBlob(new Blob([meshToSTL(m.positions, `${name} single print`)], { type: 'model/stl' }), `${safeName(name).replace(/^_+|_+$/g, '')}_single_print.stl`);
+    status(`Single print: ${size.map(x => fmt(x, 0)).join(' × ')} mm, ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`);
+    const notes = [`Single print saved: ${members.length} blocks as one solid, ${size.map(x => fmt(x, 0)).join(' × ')} mm, about ${fmt(m.volume / 1000 * 1.24, 0)} g of PLA. No magnets. ${net(a.net).dim === 3 || size[2] > 30 ? 'Print it with supports (tree supports work well).' : ''}`];
+    if (Math.max(...size) > 250) notes.push('⚠ It is over 250 mm: bigger than most print beds. Use a smaller size or scale, or Simplify prints to cut it into pieces.');
+    if (nPieces > 1) notes.push(`⚠ The file has ${nPieces} separate pieces: parts of the model on screen don't touch (for example after editing, or layers without stacking posts).`);
+    if (left) notes.push(`${left} block${left > 1 ? 's' : ''} could not be placed exactly and ${left > 1 ? 'are' : 'is'} left out.`);
+    setWarnings(notes);
+  } catch (e) { console.error(e); status('Ready'); setWarnings([`Could not build the single print: ${e.message}`]); }
+}
+$('#dlSingle').addEventListener('click', exportSingle);
 // =====================================================================
 //  Editing the assembled model: remove blocks, add blocks at open sites
 // =====================================================================
@@ -1754,6 +2040,11 @@ function assemblyGuide() {
     '  Press-fit, or add a drop of CA glue.', '',
     'PRINTING: no piece has a flat side. Linkers print standing on one magnet end; planar blocks and flat molecular models lie flat (use a brim); 3D pieces print with tree supports.',
     '  Molecular models: the magnet fittings stand for the bonds formed on assembly (imine, boronate, metal-carboxylate...).', '',
+    ...(fusePlanNow ? ['FUSED PRINTS (Simplify prints: ' + FUSE_MODES[fuseMode()].label.toLowerCase() + '):',
+      '  Blocks are printed together as one piece; where they meet inside a print the joint is solid. Each magnet',
+      `  keeps the pole of the block it is on: ${state.asm?.linker ? 'on a node arm N out, at the end of a linker S out' : 'dark nodes N out, light nodes S out'}.`,
+      ...fusePlanNow.types.filter(T => !T.single).map(T => `  - Print ${T.letter}: ${T.desc}, ${T.size.map(x => fmt(x, 0)).join(' x ')} mm, ${T.poles.N} N-out + ${T.poles.S} S-out magnets, print ${T.count}`),
+      '  Big 3D pieces need supports (tree supports work well).', ''] : []),
     'PARTS:', ...state.parts.map(p => `  - ${p.spec.name} [${p.spec.kind}, ${p.spec.arms.length} arms, ${p.spec.polarity}-out] ${describeArms(p.spec)}`),
     ...($('#bom').innerText ? ['', 'BILL OF MATERIALS:', $('#bom').innerText] : []),
   ].join('\n');
@@ -2336,6 +2627,6 @@ $('#uiMode').addEventListener('click', e => {
     console.error(e);
     status('Chemistry toolkit failed to load — generic blocks still work');
   }
-  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage, viewer, makeSession, openSession, autosaveNow, sessionIndex };
+  window.__reticublox = { state, W, analyseNet, buildPatch, slotSpec, GEOMETRIES, loadPackage, viewer, makeSession, openSession, autosaveNow, sessionIndex, fusePlan: () => fusePlanNow };
   autosaveSoon();
 })();

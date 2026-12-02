@@ -382,7 +382,12 @@ export class Viewer {
     for (const k of layers) {
       const nodes = blocks.filter(g => g.userData.block.layer === k && g.userData.block.kind === 'node');
       const links = blocks.filter(g => g.userData.block.layer === k && g.userData.block.kind === 'edge');
-      if (!nodes.length) { out.push(...links); continue; }
+      if (!nodes.length) { // fused prints (or linkers only): from the middle outwards
+        const rest = blocks.filter(g => g.userData.block.layer === k && g.userData.block.kind !== 'node');
+        const mid = rest.reduce((s, g) => s.map((x, i) => x + g.userData.block.centre[i] / rest.length), [0, 0, 0]);
+        out.push(...rest.sort((a, b) => Math.hypot(...a.userData.block.centre.map((x, i) => x - mid[i])) - Math.hypot(...b.userData.block.centre.map((x, i) => x - mid[i]))));
+        continue;
+      }
       const byVi = new Map(nodes.map(g => [g.userData.block.vi, g]));
       const adj = new Map(nodes.map(g => [g.userData.block.vi, []]));
       for (const [a, b] of this.buildEdges || []) if (adj.has(a) && adj.has(b)) { adj.get(a).push(b); adj.get(b).push(a); }
@@ -530,6 +535,7 @@ export class Viewer {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.set(R[0][0], R[0][1], R[0][2], at[0], R[1][0], R[1][1], R[1][2], at[1], R[2][0], R[2][1], R[2][2], at[2], 0, 0, 0, 1);
       put(mesh);
+      if (blockGroup) blockGroup.userData.block.pose ??= { at, R }; // where the printed part sits (for fused prints)
     };
     const mirroredMats = new Map();
     const mirrored = m => { if (!mirroredMats.has(m)) { const c = m.clone(); c.side = THREE.BackSide; mirroredMats.set(m, c); } return mirroredMats.get(m); };
@@ -544,12 +550,20 @@ export class Viewer {
       ball(m, F, P.rodRadius); place(cone, m, F, [0, 0, sg], P.flareLength, P.flareR);
       pocketDisc(face, [0, 0, sg]);
     };
-    for (const L of layers) {
+    // fused prints: each one a posed copy of its print's mesh (built in its anchor block's frame)
+    if (look.fused) {
+      for (const f of look.fused) {
+        startBlock(f.centre, { kind: 'fused', layer: f.layer ?? 0, id: f.id, type: f.type });
+        exact(f.positions, mat(f.color), f.at, f.R);
+        if (f.pocket?.length) exact(f.pocket, mat(POCKET_COLOR), f.at, f.R);
+      }
+    }
+    for (const L of look.fused ? [] : layers) {
     for (const v of patch.verts) {
       const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
       if (!nl) continue;
       const pos = v3.add(v3.mul(v.pos, E), L.off);
-      startBlock(pos, { kind: 'node', layer: L.k, vi: patch.verts.indexOf(v), id: `n|${L.k}|${v.key}`, type: v.type });
+      startBlock(pos, { kind: 'node', layer: L.k, vi: patch.verts.indexOf(v), id: `n|${L.k}|${v.key}`, type: v.type, partId: nl.partId, color: v.color });
       const turn = look.siteRot?.node(v) || look.stack?.nodeRot?.(v);
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
@@ -575,10 +589,11 @@ export class Viewer {
         tag = look.edit && L.k === 0 ? { kind: 'link', key: patch.edgeKeys?.[n] } : null;
         if (tag) this.pickCentres.push({ pick: tag, pos: v3.mul(v3.add(p, q), E / 2) });
         const a = v3.add(v3.mul(p, E), L.off), b = v3.add(v3.mul(q, E), L.off);
-        startBlock(v3.mul(v3.add(a, b), 0.5), { kind: 'edge', layer: L.k, ends: this.buildEdges[n], id: `e|${L.k}|${patch.edgeKeys?.[n] ?? n}` });
         const mid = v3.mul(v3.add(a, b), 0.5);
         const d = v3.norm(v3.sub(b, a));
-        const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker, lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
+        const lk = look.linkOf ? look.linkOf(n, d, L) : look.linker;
+        startBlock(mid, { kind: 'edge', layer: L.k, ends: this.buildEdges[n], id: `e|${L.k}|${patch.edgeKeys?.[n] ?? n}`, partId: lk.partId, dir: d });
+        const lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
         if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
         const half = lk.len / 2;
         if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); if (lk.pocket?.length) exact(lk.pocket, mat(POCKET_COLOR), mid, Rx); continue; } }

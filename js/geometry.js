@@ -124,6 +124,7 @@ export const atomRadius = (el, P) => (P.atomRadius ?? 5.5) * (['C', 'N', 'O', 'B
 /** The printable solid. inPlace: keep it in the spec's frame (centre at the origin, arms along their
  *  net directions) instead of turning it for printing: used to place exact parts in the assembly. */
 export function buildSolid(spec, P, { inPlace = false } = {}) {
+  spec = fusedSpec(spec);
   const { Manifold } = wasm;
   const seg = P.segments;
   const flareR = effectiveFlareRadius(P);
@@ -208,9 +209,10 @@ function finish(parts, spec, P, pocketR, pocketH, seg, inPlace = false) {
   if (trims.length) { const t = Manifold.union(trims); trims.forEach(x => x.delete()); const s3 = solid.subtract(t); solid.delete(); t.delete(); solid = s3; }
 
   // magnet pockets, along each arm (net edge) direction, and in each stacking post
-  const pockets = spec.arms.map(arm =>
+  const pockets = spec.arms.filter(arm => !arm.fused && !arm.sealed).map(arm =>
     Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(arm.dir, armTip(arm, arm.length - pocketH))));
-  for (const post of stackPosts(spec)) pockets.push(Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(post.dir, v3.sub(post.face, v3.mul(post.dir, pocketH)))));
+  if (!spec.joinPosts) for (const post of stackPosts(spec)) pockets.push(Manifold.cylinder(pocketH + 1, pocketR, pocketR, seg).transform(alignZ(post.dir, v3.sub(post.face, v3.mul(post.dir, pocketH)))));
+  if (!pockets.length) { if (inPlace) return solid; const pl = printPlacement(spec, solid), out = pl(solid); solid.delete(); return out; }
   const pocketAll = Manifold.union(pockets);
   pockets.forEach(p => p.delete());
   const pocketU = pocketAll.asOriginal(); pocketAll.delete();
@@ -247,6 +249,8 @@ function stackPostParts(spec, P, seg) {
     if (L > 0.2) out.push(Manifold.cylinder(L + 0.5, P.rodRadius, P.rodRadius, seg).transform(alignZ(r, base)));
     out.push(Manifold.sphere(P.rodRadius, seg).translate(F));
     out.push(Manifold.cylinder(P.flareLength, P.rodRadius, flareR, seg).transform(alignZ(dir, F)));
+    // joined layers (single print): the post runs on past its face, into the post of the next layer
+    if (spec.joinPosts) out.push(Manifold.cylinder(FUSE_OVERLAP + 0.5, flareR, flareR, seg).transform(alignZ(dir, v3.sub(face, v3.mul(dir, 0.5)))));
   }
   return out;
 }
@@ -272,6 +276,87 @@ function printPlacement(spec, solid) {
   return m => { const t = turn(m), out = t.translate([0, 0, dz]); if (t !== m) t.delete(); return out; };
 }
 
+// ---------------- fused prints: several blocks printed as one piece ----------------
+// An arm marked fused joins another block of the same print: it has no magnet pocket and runs FUSE_OVERLAP
+// past the magnet face, so the two halves overlap and merge into one solid (faces only touching would not).
+export const FUSE_OVERLAP = 0.6;
+const fusedSpec = spec => (spec.arms.some(a => a.fused && !a.fusedDone)
+  ? { ...spec, arms: spec.arms.map(a => (a.fused && !a.fusedDone ? { ...a, length: a.length + FUSE_OVERLAP, fusedDone: true } : a)) } : spec);
+/** Row-major rotation R and translation t → Manifold's column-major 4×4. */
+const mat4 = (R, t) => [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, t[0], t[1], t[2], 1];
+/** The arm indices of each member that meet another member's arm face to face (within tol mm). */
+export function fusedArms(members, tol = 0.5) {
+  const out = members.map(() => new Set());
+  for (const [i, k, j, l] of fusedPairs(members, tol)) { out[i].add(k); out[j].add(l); }
+  return out;
+}
+/** The joints inside a group of members: [i, k, j, l] = arm k of member i meets arm l of member j. */
+export function fusedPairs(members, tol = 0.5) {
+  const tips = [];
+  members.forEach((m, i) => m.spec.arms.forEach((a, k) => {
+    const loc = armTip(a), d = a.dir;
+    const w = [0, 1, 2].map(r => m.at[r] + m.R[r][0] * loc[0] + m.R[r][1] * loc[1] + m.R[r][2] * loc[2]);
+    const wd = [0, 1, 2].map(r => m.R[r][0] * d[0] + m.R[r][1] * d[1] + m.R[r][2] * d[2]);
+    tips.push({ i, k, w, wd });
+  }));
+  // neighbours by a coarse grid (big groups have thousands of arms)
+  const cell = k => k.map(x => Math.floor(x / 2)).join(','), grid = new Map(), out = [];
+  tips.forEach((t, x) => { const c = cell(t.w); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(x); });
+  tips.forEach((A, x) => {
+    const c = A.w.map(v => Math.floor(v / 2));
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const y of grid.get(`${c[0] + dx},${c[1] + dy},${c[2] + dz}`) || []) {
+        if (y <= x) continue;
+        const B = tips[y];
+        if (A.i === B.i || v3.len(v3.sub(A.w, B.w)) > tol || v3.dot(A.wd, B.wd) > -0.9) continue;
+        out.push([A.i, A.k, B.i, B.k]);
+      }
+    }
+  });
+  return out;
+}
+const withFused = (spec, set, seal = false, joinPosts = false) => (set.size || seal || joinPosts ? { ...spec, ...(joinPosts && spec.stack ? { joinPosts: true } : {}), arms: spec.arms.map((a, k) => (set.has(k) ? { ...a, fused: true } : seal ? { ...a, sealed: true } : a)) } : spec);
+/**
+ * One printable solid from several blocks: members [{ spec, at, R }] (R row-major, may be a mirror), in the
+ * members' common frame, arms that meet another member's arm fused (no pockets there). Caller owns it.
+ */
+export function buildFused(members, P, { seal = false, joinPosts = false, cache: shared = null } = {}) {
+  const { Manifold } = wasm;
+  // shared: a Map the caller keeps (and empties with freeFuseCache) to reuse block solids across prints
+  const fused = fusedArms(members), cache = shared || new Map(), parts = [];
+  members.forEach((m, i) => {
+    const sp = withFused(m.spec, fused[i], seal, joinPosts), key = JSON.stringify([m.key ?? m.spec.name, [...fused[i]].sort(), seal, joinPosts]);
+    let base = m.key != null ? cache.get(key) : null;
+    if (!base) { base = buildSolid(sp, P, { inPlace: true }); if (m.key != null) cache.set(key, base); }
+    parts.push(base.transform(mat4(m.R, m.at)));
+    if (m.key == null) base.delete();
+  });
+  const u = Manifold.union(parts);
+  parts.forEach(x => x.delete()); if (!shared) cache.forEach(x => x.delete());
+  return u;
+}
+export const freeFuseCache = cache => { cache.forEach(x => x.delete()); cache.clear(); };
+/** buildFused split by print colour (molecular models): [{ color, keys, solid }]. */
+export function buildFusedColorBodies(members, P, colorOf, { seal = false } = {}) {
+  const { Manifold } = wasm;
+  const fused = fusedArms(members), byColor = new Map();
+  members.forEach((m, i) => {
+    const sp = withFused(m.spec, fused[i], seal);
+    const bodies = sp.model ? buildColorBodies(sp, P, colorOf, { inPlace: true }) : [{ color: colorOf('fittings'), keys: ['fittings'], solid: buildSolid(sp, P, { inPlace: true }) }];
+    for (const b of bodies) {
+      const t = b.solid.transform(mat4(m.R, m.at)); b.solid.delete();
+      if (!byColor.has(b.color)) byColor.set(b.color, { color: b.color, keys: [], solids: [] });
+      const g = byColor.get(b.color); for (const k of b.keys) if (!g.keys.includes(k)) g.keys.push(k); g.solids.push(t);
+    }
+  });
+  return [...byColor.values()].map(g => { const solid = Manifold.union(g.solids); g.solids.forEach(x => x.delete()); return { color: g.color, keys: g.keys, solid }; });
+}
+/** Sit a solid on the build plate (z = 0), centred on the origin. */
+export function onPlate(solid) {
+  const b = solid.boundingBox();
+  return solid.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]);
+}
+
 /** Default print colours by element (Jmol/CPK-like), and for the magnet fittings. */
 export const ELEMENT_COLORS = {
   C: '#3a3d42', N: '#3050f8', O: '#e02020', S: '#e6c229', B: '#f4a3a3', P: '#ff8000', Si: '#c8a878',
@@ -295,6 +380,7 @@ export const elementColor = el => ELEMENT_COLORS[el] || '#ff1493';
  */
 export function buildColorBodies(spec, P, colorOf, { inPlace = false } = {}) {
   if (!spec.model) return null;
+  spec = fusedSpec(spec);
   const { Manifold } = wasm;
   const seg = P.segments, flareR = effectiveFlareRadius(P);
   const whole = buildSolid(spec, P, { inPlace: true });
