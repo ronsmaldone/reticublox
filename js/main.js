@@ -19,7 +19,7 @@ import { encodeImage, trimImage } from './imageExport.js';
 import { parseRcsr, rcsrNet } from './rcsr.js';
 import { Viewer, FINISHES, POCKET_COLOR } from './viewer.js';
 import { alignDirs } from './rot.js';
-import { STEP_TYPES, movieLength, play as playMovie, record as recordMovie, recordFormat } from './movie.js';
+import { STEP_TYPES, movieLength, play as playMovie, record as recordMovie, recordFormat, renderFrames } from './movie.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -2353,7 +2353,7 @@ const turnControls = (mv, idAngles) => `<div class="row"><span class="hint">Look
 const anglesText = (movie = state.section === 'movies') => { const [x, y, z] = viewer ? viewer.modelAngles() : [0, 0, 0]; return `Model turned: x ${x}°, y ${y}°, z ${z}°.${movie ? ' Saved views (start, Fly to view) include this turn.' : ''}`; };
 function stopMovie() { if (movieStop) { const f = movieStop; movieStop = null; f(); } }
 function moviePanel() {
-  const m = M(), L = movieLength(m), fmt = recordFormat();
+  const m = M(), L = movieLength(m), clear = m.bg === 'clear', vfmt = recordFormat(clear), out = movieOutput(m), fmt = out === 'png' ? { ext: 'png' } : vfmt;
   const num = (i, k, v, label, unit, attrs = '') => `<label>${label}${unit ? ` <span class="unit">${unit}</span>` : ''}<input type="number" data-mvf="${i}.${k}" value="${v}" ${attrs}></label>`;
   const step = (s, i) => {
     const T = STEP_TYPES[s.type];
@@ -2397,9 +2397,15 @@ function moviePanel() {
         <label>Resolution<select data-mvf="scale">${[[1, 'Screen size'], [2, '2× (sharper)'], [3, '3×']].map(([v, l]) => `<option value="${v}" ${+m.scale === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Frames per second<select data-mvf="fps">${[24, 30, 60].map(v => `<option value="${v}" ${+m.fps === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       </div>
+      <div class="lbl">Background</div>
+      <div class="seg small"><button data-mv="bg" data-v="solid" class="${clear ? '' : 'on'}">As on screen</button><button data-mv="bg" data-v="clear" class="${clear ? 'on' : ''}" title="No background: the model alone, to lay over slides or other video">Transparent</button></div>
+      ${clear ? `<label>Save as<select data-mvf="out">${vfmt ? `<option value="video" ${out === 'video' ? 'selected' : ''}>WebM video with transparency</option>` : ''}<option value="png" ${out === 'png' ? 'selected' : ''}>PNG frames (ZIP), for video editors</option></select></label>` : ''}
       <label class="crow"><input type="checkbox" data-mvf="grid" ${m.grid !== false ? 'checked' : ''}><span>Show the floor grid</span></label>
-      <button class="primary" data-mv="${busy && movieBusy === 'rec' ? 'stop' : 'record'}" ${(busy && movieBusy !== 'rec') || !state.asm || !m.steps.length || !fmt ? 'disabled' : ''}>${busy && movieBusy === 'rec' ? '■ Stop recording' : `● Record movie (${fmt ? fmt.ext.toUpperCase() : 'not supported here'})`}</button>
-      <p class="hint">${fmt ? `Records the 3D view in real time while the movie plays (${L.toFixed(0)} s), then saves a .${fmt.ext} file.${fmt.ext === 'webm' ? ' WebM plays in browsers and VLC; for PowerPoint or Keynote, convert it to MP4.' : ''} Keep this window in front while it records.` : 'This browser cannot record video; use the Mac app, Chrome, Edge or Safari.'}</p>
+      <button class="primary" data-mv="${busy && movieBusy === 'rec' ? 'stop' : 'record'}" ${(busy && movieBusy !== 'rec') || !state.asm || !m.steps.length || !fmt ? 'disabled' : ''}>${busy && movieBusy === 'rec' ? (out === 'png' ? '■ Stop (keep the frames so far)' : '■ Stop recording') : out === 'png' ? '● Save movie frames (PNG)' : `● Record movie (${fmt ? fmt.ext.toUpperCase() : 'not supported here'})`}</button>
+      <p class="hint">${out === 'png'
+        ? `Draws every frame exactly (${Math.round(L * (+m.fps || 30)) + 1} frames) as a PNG with a transparent background and saves them in a ZIP. Import them into a video editor as an image sequence (After Effects, Premiere Pro, DaVinci Resolve, Motion); the README in the ZIP has the ffmpeg command that makes a ProRes 4444 .mov for Final Cut Pro, Keynote or iMovie.`
+        : !fmt ? 'This browser cannot record video; use the Mac app, Chrome, Edge or Safari.'
+        : `Records the 3D view in real time while the movie plays (${L.toFixed(0)} s), then saves a .${fmt.ext} file.${clear ? ' The background is transparent: the WebM keeps it in Chrome, Edge, web pages, DaVinci Resolve and OBS. For Keynote, PowerPoint or Final Cut, save PNG frames instead.' : fmt.ext === 'webm' ? ' WebM plays in browsers and VLC; for PowerPoint or Keynote, convert it to MP4.' : ''} Keep this window in front while it records.`}</p>
     </div>`;
 }
 function labelRows() {
@@ -2437,6 +2443,8 @@ function movieTick(t, L) {
   M().steps.forEach((s, i) => { if (now < 0 && t < acc + (+s.dur || 0)) now = i; acc += +s.dur || 0; });
   if (now !== movieNow) { movieNow = now; $$('.mvstep').forEach((el, i) => el.classList.toggle('now', i === now)); }
 }
+/** What a recording saves: 'video', or 'png' frames (transparent background, when chosen or when this browser can't record WebM). */
+const movieOutput = m => (m.bg === 'clear' && (m.out === 'png' || !recordFormat(true)) ? 'png' : 'video');
 function movieDone() { movieStop = null; movieBusy = ''; movieNow = -1; renderWizard(); }
 $('#wizard').addEventListener('click', e => {
   const b = e.target.closest('[data-mv]'); if (!b || state.section !== 'movies') return;
@@ -2470,13 +2478,16 @@ $('#wizard').addEventListener('click', e => {
       movieStop = playMovie(viewer, m, { onTick: movieTick, onEnd: movieDone });
       break;
     case 'stop': stopMovie(); return;
+    case 'bg': m.bg = b.dataset.v; break;
     case 'record': {
       if (state.view !== 'assembly') { state.view = 'assembly'; refreshView(); }
       movieBusy = 'rec';
       const name = `${safeName((state.builder === 'cif' && state.cif?.name) || (W.net ? `${W.net} model` : 'reticublox'))}-movie`;
-      const job = recordMovie(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, onTick: movieTick });
-      movieStop = () => job.stop(); // stopping early keeps the video so far
-      status('Recording…');
+      const png = movieOutput(m) === 'png';
+      const job = png ? renderFrames(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, name, onTick: movieTick })
+        : recordMovie(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, transparent: m.bg === 'clear', onTick: movieTick });
+      movieStop = () => job.stop(); // stopping early keeps the video (or frames) so far
+      status(png ? 'Drawing frames…' : 'Recording…');
       job.then(({ blob, ext }) => { downloadBlob(blob, `${name}.${ext}`); status('Ready'); })
         .catch(err => { status('Ready'); setWarnings([`Recording failed: ${err.message}`]); })
         .finally(movieDone);
@@ -2538,6 +2549,7 @@ $('#wizard').addEventListener('change', e => {
   if (f === 'preset') { if (el.value) m.steps = el.value === 'clear' ? [] : MOVIE_PRESETS[el.value](); }
   else if (f === 'scale' || f === 'fps') m[f] = +el.value;
   else if (f === 'grid') m.grid = el.checked;
+  else if (f === 'out') m.out = el.value;
   else { const [i, k] = f.split('.'); if (m.steps[+i]) m.steps[+i][k] = +el.value; }
   save(); renderWizard();
 });

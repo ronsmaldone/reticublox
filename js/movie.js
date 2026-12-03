@@ -3,6 +3,7 @@
 //
 // A movie: { start: view | null, steps: [{ type, dur, … }] }, view = { pos, target, zoom } (see Viewer.getView).
 // Steps run one after another; each changes the camera (or the build) from where the previous one left it.
+/* global JSZip */
 
 export const STEP_TYPES = {
   turn:  { label: 'Turn', help: 'Turn the model round its vertical axis', defaults: { angle: 360, dur: 8 } },
@@ -125,11 +126,15 @@ export function play(viewer, m, { onTick = () => {}, onEnd = () => {}, keepEnd =
   return finish;
 }
 
-/** Best video format this browser can record: MP4 where supported (Safari, recent Chrome/Electron), else WebM. */
-export function recordFormat() {
+/**
+ * Best video format this browser can record: MP4 where supported (Safari, recent Chrome/Electron), else WebM.
+ * transparent: a format that keeps the alpha channel — only VP9/VP8 WebM (Chrome, Edge, the Mac app); MP4 can't.
+ */
+export function recordFormat(transparent = false) {
   const MR = window.MediaRecorder;
   if (!MR) return null;
-  for (const [type, ext] of [['video/mp4;codecs=avc1', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9', 'webm'], ['video/webm;codecs=vp8', 'webm'], ['video/webm', 'webm']])
+  const all = [['video/mp4;codecs=avc1', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9', 'webm'], ['video/webm;codecs=vp8', 'webm'], ['video/webm', 'webm']];
+  for (const [type, ext] of transparent ? all.filter(([t]) => /vp[89]/.test(t)) : all)
     if (MR.isTypeSupported(type)) return { type, ext };
   return null;
 }
@@ -138,19 +143,20 @@ export function recordFormat() {
  * Record movie m from the viewer's canvas → Promise<{ blob, ext }>. scale: render at that multiple of the
  * screen resolution; fps: frames per second. The grid can be hidden for the recording.
  */
-export function record(viewer, m, { scale = 1, fps = 30, grid = true, onTick } = {}) {
-  const fmt = recordFormat();
-  if (!fmt) return Promise.reject(new Error('This browser cannot record video (no MediaRecorder).'));
+export function record(viewer, m, { scale = 1, fps = 30, grid = true, transparent = false, onTick } = {}) {
+  const fmt = recordFormat(transparent);
+  if (!fmt) return Promise.reject(new Error(transparent ? 'This browser cannot record video with a transparent background; save PNG frames instead.' : 'This browser cannot record video (no MediaRecorder).'));
   const r = viewer.renderer, pr = r.getPixelRatio();
   r.setPixelRatio(Math.max(1, Math.min(4, scale * (window.devicePixelRatio || 1))));
   viewer.resize();
   if (viewer.grid && !grid) viewer.grid.visible = false;
+  if (transparent) viewer.setTransparent(true);
   const stream = r.domElement.captureStream(fps);
   const px = r.domElement.width * r.domElement.height;
   const rec = new MediaRecorder(stream, { mimeType: fmt.type, videoBitsPerSecond: Math.round(Math.min(40e6, Math.max(4e6, px * fps * 0.12))) });
   const chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  const restore = () => { r.setPixelRatio(pr); viewer.resize(); if (viewer.grid) viewer.grid.visible = true; };
+  const restore = () => { r.setPixelRatio(pr); viewer.resize(); if (viewer.grid) viewer.grid.visible = true; if (transparent) viewer.setTransparent(false); };
   let stopPlay = null, stopped = false;
   const done = new Promise((resolve, reject) => {
     rec.onstop = () => { restore(); resolve({ blob: new Blob(chunks, { type: fmt.type.split(';')[0] }), ext: fmt.ext }); };
@@ -164,4 +170,99 @@ export function record(viewer, m, { scale = 1, fps = 30, grid = true, onTick } =
   /** Stop early: the video so far is kept. */
   done.stop = () => { stopped = true; stopPlay?.(); };
   return done;
+}
+
+/**
+ * PNG encoders: a few workers drawing ImageBitmaps into OffscreenCanvases (in parallel, ~100× faster than
+ * canvas.toBlob on a WebGL canvas); canvas.toBlob where workers can't do it. encode(canvas) → Promise<Blob>.
+ */
+function pngPool() {
+  const direct = c => new Promise(res => c.toBlob(res, 'image/png'));
+  let workers = [];
+  try {
+    if (!window.OffscreenCanvas || !window.createImageBitmap) throw new Error();
+    const src = `onmessage = async e => { const { bmp, id } = e.data; try { const c = new OffscreenCanvas(bmp.width, bmp.height);
+      c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); postMessage({ id, blob: await c.convertToBlob({ type: 'image/png' }) }); }
+      catch (err) { postMessage({ id, error: String(err) }); } };`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+    workers = Array.from({ length: n }, () => new Worker(url));
+    URL.revokeObjectURL(url);
+  } catch { workers = []; }
+  if (!workers.length) return { size: 2, encode: direct, close() {} };
+  const pending = new Map();
+  let next = 0;
+  for (const w of workers) w.onmessage = e => { const f = pending.get(e.data.id); pending.delete(e.data.id); f?.(e.data); };
+  return {
+    size: workers.length,
+    async encode(canvas) {
+      const bmp = await createImageBitmap(canvas), id = next++;
+      const out = await new Promise(res => { pending.set(id, res); workers[id % workers.length].postMessage({ bmp, id }, [bmp]); });
+      if (!out.blob) throw new Error(`Could not save a frame (${out.error}).`);
+      return out.blob;
+    },
+    close() { workers.forEach(w => w.terminate()); },
+  };
+}
+
+/**
+ * Render movie m frame by frame as transparent PNGs → Promise<{ blob (a ZIP), ext: 'zip', frames }>.
+ * Not real time: every frame is drawn exactly, whatever the computer's speed. The frames import into video
+ * editors as an image sequence (After Effects, Premiere, DaVinci Resolve, Final Cut via Motion), or ffmpeg
+ * turns them into a ProRes 4444 or WebM video with transparency (see the README in the ZIP).
+ * The returned promise has stop(): finish early, keeping the frames so far.
+ */
+export function renderFrames(viewer, m, { scale = 1, fps = 30, grid = true, name = 'movie', onTick = () => {} } = {}) {
+  const r = viewer.renderer, pr = r.getPixelRatio(), before = viewer.getView();
+  const start = m.start || before, L = movieLength(m), ortho = viewer.projection === 'ortho', nBlocks = viewer.buildCount;
+  const n = Math.max(1, Math.round(L * fps) + 1), digits = String(n).length;
+  let stopped = false;
+  const job = (async () => {
+    viewer.controls.enabled = false;
+    viewer.beforeRender = () => {}; // the view loop leaves the camera alone; frames are drawn here
+    r.setPixelRatio(Math.max(1, Math.min(4, scale * (window.devicePixelRatio || 1))));
+    viewer.resize();
+    if (viewer.grid && !grid) viewer.grid.visible = false;
+    viewer.setTransparent(true);
+    const zip = new JSZip(), dir = zip.folder(`${name}_frames`);
+    let count = 0, w = 0, h = 0;
+    const busy = new Set(), pool = pngPool(), encode = pool.encode;
+    try {
+      for (let i = 0; i < n && !stopped; i++) {
+        const t = Math.min(L, i / fps), st = evaluate(m, start, t, ortho, nBlocks);
+        viewer.setView(st.camera); viewer.setBuild(st.built); viewer.setLabelTime(t);
+        viewer.drawFrame();
+        // the frame is copied now and encoded in the background (workers, in parallel): draw the next ones meanwhile
+        const file = `frame_${String(i).padStart(digits, '0')}.png`;
+        const p = encode(r.domElement).then(blob => { dir.file(file, blob); busy.delete(p); });
+        busy.add(p);
+        count++; w = r.domElement.width; h = r.domElement.height;
+        onTick(t, L);
+        if (busy.size >= pool.size * 3) await Promise.race(busy); else if (i % 4 === 3) await new Promise(res => setTimeout(res, 0));
+      }
+      await Promise.all(busy);
+    } finally {
+      pool.close();
+      viewer.beforeRender = null;
+      viewer.setBuild(null); viewer.setLabelTime(null); viewer.setView(before);
+      r.setPixelRatio(pr); viewer.resize();
+      if (viewer.grid) viewer.grid.visible = true;
+      viewer.setTransparent(false);
+      viewer.controls.enabled = true;
+    }
+    zip.file('README.txt', [
+      `${count} frames, ${w} x ${h} pixels, ${fps} frames per second, transparent background (PNG with alpha).`, '',
+      'Video editors: import the folder as an image sequence at ' + fps + ' fps',
+      '  (After Effects, Premiere Pro, DaVinci Resolve, Motion / Final Cut Pro).', '',
+      'Or make a video with transparency using ffmpeg (https://ffmpeg.org), in this folder:',
+      `  ProRes 4444 (.mov: Final Cut Pro, Keynote, iMovie, Premiere):`,
+      `    ffmpeg -framerate ${fps} -i ${name}_frames/frame_%0${digits}d.png -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le ${name}.mov`,
+      `  WebM (VP9, web pages and Chrome):`,
+      `    ffmpeg -framerate ${fps} -i ${name}_frames/frame_%0${digits}d.png -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 20 ${name}.webm`, '',
+    ].join('\n'));
+    // PNGs are compressed already: store them
+    return { blob: await zip.generateAsync({ type: 'blob', compression: 'STORE' }), ext: 'zip', frames: count };
+  })();
+  job.stop = () => { stopped = true; };
+  return job;
 }

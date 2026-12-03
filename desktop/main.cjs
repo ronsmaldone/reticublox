@@ -65,7 +65,25 @@ function selfTest(win) {
           const rec = await Promise.race([mv.record(viewer, { steps: [{ type: 'turn', angle: 60, dur: 1 }] }, { fps: 30 }).then(r => r.blob.size), new Promise(r => setTimeout(() => r(0), 15000))]);
           movie += rec > 1000 ? ' ok' : ' failed';
         }
-        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d, movie };
+        // movies with a transparent background: a WebM that keeps the alpha channel, and PNG frames
+        let clear = [];
+        if (viewer) {
+          try {
+            const short = { steps: [{ type: 'turn', angle: 30, dur: 0.5 }] };
+            if (mv.recordFormat(true)) {
+              const { blob } = await mv.record(viewer, short, { fps: 30, transparent: true });
+              const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(blob);
+              await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+              v.currentTime = 0.2; await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 1500); });
+              const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+              const g2 = c.getContext('2d'); g2.drawImage(v, 0, 0);
+              clear.push(g2.getImageData(2, 2, 1, 1).data[3] < 40 ? 'webm alpha ok' : 'webm opaque');
+            } else clear.push('no webm');
+            const fr = await mv.renderFrames(viewer, short, { fps: 30 });
+            clear.push(fr.frames > 10 && fr.blob.size > 1000 ? 'png ok' : 'png failed');
+          } catch (e) { clear.push('failed: ' + e.message); }
+        }
+        return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d, movie, clear: clear.join(', ') };
       })()`);
       console.log('SELFTEST', JSON.stringify(r));
     } catch (e) { console.log('SELFTEST failed', e.message); }

@@ -26,6 +26,13 @@ The history stays in the browser on that computer only. It isn't shared with oth
 - **Labels and captions:** **+ Label nodes** and **+ Label linkers** put a label on every node or linker (its part name, or your own text, such as a chemical name; with several kinds of node, pick which), **+ Label one block…** labels the block you click in the 3D view, and **+ Caption** adds text at a fixed place on screen (top, bottom, a corner or the middle) for titles and explanations. Each has a size and an optional time to show (from and until, in seconds). **Chemical subscripts** (on by default) writes a number after a letter or bracket as a subscript, so Zn4O(CO2)6 shows as Zn₄O(CO₂)₆ (MOF-5 and UiO-66 are left alone). Block labels follow the model as it turns, zooms and builds up. Labels are drawn in the 3D view itself, so the recorded video has them.
 - **Start:** from the view on screen, or from a saved view.
 - **Preview** plays it in the 3D view. **Record movie** records the 3D view while it plays and saves an MP4 (Mac app, Chrome, Edge, Safari) or a WebM video, at screen size or 2–3× sharper, at 24, 30 or 60 frames per second, with or without the floor grid. Everything shown in the view is recorded: Exact parts or the simple sketch, colors and finish from Style, perspective or orthographic camera, the lime magnet pockets. The movie's steps are remembered for next time.
+- **Background → Transparent** records the model with no background, to lay over slides or other video. **Save as** chooses:
+  | Format | How it's made | Where it works |
+  |---|---|---|
+  | WebM video with transparency (VP9) | recorded in real time, like a normal movie (Mac app, Chrome, Edge) | Chrome, Edge, web pages, DaVinci Resolve, OBS |
+  | PNG frames (ZIP) | every frame drawn exactly, with an alpha channel (any browser) | any video editor as an image sequence (After Effects, Premiere Pro, DaVinci Resolve, Motion); the README in the ZIP gives the ffmpeg command for a ProRes 4444 .mov (Final Cut Pro, Keynote, iMovie) |
+
+  MP4 can't hold transparency, so a transparent movie is never MP4. Safari and Firefox save PNG frames.
 
 ## Use it online
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.

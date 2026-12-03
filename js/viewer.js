@@ -230,8 +230,16 @@ export class Viewer {
 
   setTheme() {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    this.scene.background = new THREE.Color(dark ? 0x1b1f24 : 0xf3f4f6);
+    this.themeBg = new THREE.Color(dark ? 0x1b1f24 : 0xf3f4f6);
+    if (!this.transparent) this.scene.background = this.themeBg;
     this.gridColors = dark ? [0x3a4048, 0x2a2f36] : [0xc9ced6, 0xe1e4e8];
+  }
+
+  /** Draw with a transparent background (movies recorded for video editing), or the theme's colour again. */
+  setTransparent(on) {
+    this.transparent = !!on;
+    this.scene.background = on ? null : this.themeBg;
+    this.renderer.setClearColor(0x000000, 0);
   }
 
   resize() {
