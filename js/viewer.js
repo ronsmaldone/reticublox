@@ -580,6 +580,9 @@ export class Viewer {
         if (f.pocket?.length) exact(f.pocket, mat(POCKET_COLOR), f.at, f.R);
       }
     }
+    // antiparallel stacking: a block in an upside-down layer is posed R·F (F turns it over in its own frame)
+    const mul3 = (A, B) => A.map(r => [0, 1, 2].map(c => r[0] * B[0][c] + r[1] * B[1][c] + r[2] * B[2][c]));
+    const over = (R, lk, L) => (R && L.flip && lk.flipR ? mul3(R, lk.flipR) : R);
     for (const L of look.fused ? [] : layers) {
     for (const v of patch.verts) {
       const nl = look.stack ? look.stack.node(v, L) : look.nodeLook[v.type];
@@ -590,9 +593,9 @@ export class Viewer {
       const m = mat(look.direct && v.color === 1 ? nl.colorB : nl.color);
       tag = look.edit && L.k === 0 ? { kind: 'node', key: v.key } : null;
       if (tag) this.pickCentres.push({ pick: tag, pos });
-      if (nl.mesh) { const Rx = turn || pose({ arms: nl.dirs.map(dir => ({ dir })), lens: nl.lens }, v.dirs, v.armLens); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); if (nl.pocket?.length) exact(nl.pocket, mat(POCKET_COLOR), pos, Rx); continue; } }
+      if (nl.mesh) { const Rx = over(turn || pose({ arms: nl.dirs.map(dir => ({ dir })), lens: nl.lens }, v.dirs, v.armLens), nl, L); if (Rx) { if (nl.bodies) for (const b of nl.bodies) exact(b.positions, mat(b.color), pos, Rx); else exact(nl.mesh, m, pos, Rx); if (nl.pocket?.length) exact(nl.pocket, mat(POCKET_COLOR), pos, Rx); continue; } }
       if (nl.stacked) { post(m, pos, L, true); post(m, pos, L, false); }
-      const R = nl.model && (turn || pose({ ...nl.model, lens: nl.lens }, v.dirs, v.armLens));
+      const R = nl.model && over(turn || pose({ ...nl.model, lens: nl.lens }, v.dirs, v.armLens), nl, L);
       if (R) { drawModel(m, nl.model, pos, R); continue; }
       if (nl.sphere) { // sphere node: one ball, flat at each magnet facet
         const tips = v.dirs.map((d, k) => [v3.add(pos, v3.mul(d, v.armLens?.[k] ?? nl.arm)), d]);
@@ -618,8 +621,8 @@ export class Viewer {
         const lturn = look.siteRot?.link(n) || look.stack?.linkRot?.(d);
         if (lk.stacked && !lk.mesh) { post(m, mid, L, true); post(m, mid, L, false); }
         const half = lk.len / 2;
-        if (lk.mesh) { const Rx = lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); if (lk.pocket?.length) exact(lk.pocket, mat(POCKET_COLOR), mid, Rx); continue; } }
-        const R = lk.model && (lturn || pose(lk.model, [d, v3.mul(d, -1)]));
+        if (lk.mesh) { const Rx = over(lturn || pose({ arms: lk.dirs.map(dir => ({ dir })) }, [d, v3.mul(d, -1)]), lk, L); if (Rx) { if (lk.bodies) for (const b of lk.bodies) exact(b.positions, mat(b.color), mid, Rx); else exact(lk.mesh, m, mid, Rx); if (lk.pocket?.length) exact(lk.pocket, mat(POCKET_COLOR), mid, Rx); continue; } }
+        const R = lk.model && over(lturn || pose(lk.model, [d, v3.mul(d, -1)]), lk, L);
         if (R) { drawModel(m, lk.model, mid, R); continue; }
         if (lk.rod) { place(unitCyl, m, v3.sub(mid, v3.mul(d, half)), d, 2 * half, lk.rod); pocketDisc(v3.add(mid, v3.mul(d, half)), d); pocketDisc(v3.sub(mid, v3.mul(d, half)), v3.mul(d, -1)); continue; } // straight rod
         if (lk.hub) ball(m, mid, lk.hub);

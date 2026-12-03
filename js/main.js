@@ -577,7 +577,8 @@ function previewSlot(key) {
 // Each stacked block gets a post up and a post down, ending in a magnet facing ±z. A layer's top
 // magnets meet the next layer's bottom magnets, so the post offsets set the register:
 //   eclipsed (AA): posts on the block's axis;  slipped (AA′): top at +s/2, bottom at −s/2, so every
-//   layer moves by s;  serrated: layers alternate between both posts at +s/2 and both at −s/2.
+//   layer moves by s;  serrated: layers alternate between both posts at +s/2 and both at −s/2;
+//   antiparallel: eclipsed, every other layer turned over (each block 180° about an axis in the layer).
 // Blocks sit in the net at different turns, and the offsets must be the same in the net, so each
 // turn of a block (and, when serrated, each layer parity) is its own print variant.
 const rotZ = th => { const c = Math.cos(th), s = Math.sin(th); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
@@ -600,12 +601,42 @@ function planarTurn(D, S) {
   }
   return null;
 }
+/**
+ * Antiparallel stacking: the turn that sets a block upside down in its own place — 180° about an axis u
+ * in the layer that takes every arm tip onto an arm tip (so the magnets still meet). Prefers an axis that
+ * swaps arms (a linker's two ends: its bond directions reverse). Returns a 3×3 matrix (rows), or null
+ * when the block's arms aren't symmetric enough to turn it over.
+ */
+function flipMatrix(spec) {
+  const tips = spec.arms.map(a => armTip(a)), D = spec.arms.map(a => a.netDir || a.dir);
+  if (D.some(d => Math.abs(d[2]) > 0.3)) return null;
+  const reachMax = Math.max(...tips.map(t => Math.hypot(t[0], t[1])));
+  const tol = Math.max(1.5, reachMax * 0.04);
+  const ang = D.map(d => Math.atan2(d[1], d[0])), cands = [];
+  for (let i = 0; i < ang.length; i++) for (let j = i; j < ang.length; j++) { const m = (ang[i] + ang[j]) / 2; cands.push(m, m + Math.PI / 2); }
+  let keep = null;
+  for (const phi of cands) {
+    const u = [Math.cos(phi), Math.sin(phi), 0];
+    const F = [0, 1, 2].map(r => [0, 1, 2].map(c => 2 * u[r] * u[c] - (r === c ? 1 : 0)));
+    const ap = v => F.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+    const used = new Set(); let moved = false;
+    const ok = tips.every((t, k) => {
+      const ft = ap(t), j = tips.findIndex((q, n) => !used.has(n) && Math.hypot(ft[0] - q[0], ft[1] - q[1]) < tol);
+      if (j < 0) return false; used.add(j); if (j !== k) moved = true; return true;
+    });
+    if (!ok) continue;
+    if (moved) return F;
+    keep ??= F;
+  }
+  return keep;
+}
 /** Global post offsets (mm) for each layer parity, and the shift from one layer to the next. */
 function stackVectors(an) {
   const S = state.stack, phi = angOf(an.cell[0]) + S.angle * Math.PI / 180;
-  const slip = S.register === 'AA' ? 0 : Math.max(0, +S.slip || 0);
+  const slip = S.register === 'AA' || S.register === 'anti' ? 0 : Math.max(0, +S.slip || 0);
   const s = [slip * Math.cos(phi), slip * Math.sin(phi)], half = [s[0] / 2, s[1] / 2], neg = [-s[0] / 2, -s[1] / 2];
-  const parities = S.register === 'slip' ? [{ top: half, bot: neg }] : S.register === 'zigzag' ? [{ top: half, bot: half }, { top: neg, bot: neg }] : [{ top: [0, 0], bot: [0, 0] }];
+  const parities = S.register === 'slip' ? [{ top: half, bot: neg }] : S.register === 'zigzag' ? [{ top: half, bot: half }, { top: neg, bot: neg }]
+    : S.register === 'anti' ? [{ top: [0, 0], bot: [0, 0] }, { top: [0, 0], bot: [0, 0], flip: true }] : [{ top: [0, 0], bot: [0, 0] }];
   return { parities, shift: s };
 }
 /** Make the stacked print variants for an assembly's parts; returns { plan, extraParts, slotOf }. */
@@ -626,22 +657,31 @@ function planStacking(an, nodes, linker, fit = null) {
   const rot = (th, v) => [v[0] * Math.cos(-th) - v[1] * Math.sin(-th), v[0] * Math.sin(-th) + v[1] * Math.cos(-th)];
   const r2 = v => v.map(x => (Math.abs(x) < 0.05 ? 0 : Math.round(x * 20) / 20));
   const extraParts = [], slotOf = {};
+  // antiparallel: which blocks can be turned over in place
+  const flipOK = new Map();
+  if (S.register === 'anti') for (const p of [...Object.values(nodes), ...(linker ? linkIds : [])].map(part).filter(Boolean)) {
+    const ok = !!flipMatrix(p.spec);
+    flipOK.set(p.id, ok);
+    if (!ok) notes.push(`${p.spec.name}: its arms aren't symmetric, so it can't be turned over in place; it stays the same way up in every layer.`);
+  }
   const variantsFor = (baseId, slotKey, sites) => {
     // sites: [{ key, th }] → id per `${key}|${parity}`
     const base = part(baseId), byKey = new Map(), out = {};
     sites.forEach(({ key, th }) => parities.forEach((pp, pi) => {
-      const t = r2(rot(th, pp.top)), b = r2(rot(th, pp.bot)), vk = `${t}|${b}`;
-      if (!byKey.has(vk)) byKey.set(vk, { t, b });
+      const t = r2(rot(th, pp.top)), b = r2(rot(th, pp.bot)), flip = !!pp.flip && !!flipOK.get(baseId), vk = `${t}|${b}|${flip ? 'F' : ''}`;
+      if (!byKey.has(vk)) byKey.set(vk, { t, b, flip });
       out[`${key}|${pi}`] = vk;
     }));
     const keys = [...byKey.keys()], ids = {};
     keys.forEach((vk, n) => {
-      const { t, b } = byKey.get(vk);
+      const { t, b, flip } = byKey.get(vk);
       const posts = [{ at: t, z: h }, { at: b, z: -h }];
-      if (n === 0) { base.spec.stack = { posts }; ids[vk] = baseId; if (keys.length > 1) base.spec.name += ' · stack a'; return; }
+      const flips = keys.filter(k => byKey.get(k).flip).length, plain = keys.length - flips;
+      if (n === 0) { base.spec.stack = { posts }; ids[vk] = baseId; if (plain > 1) base.spec.name += ' · stack a'; return; }
       const spec = structuredClone(base.spec);
-      spec.stack = { posts };
-      spec.name = spec.name.replace(/ · stack a$/, '') + ` · stack ${String.fromCharCode(97 + n)}`;
+      // a turned-over print is the same shape; only its stacking magnets go in the other way round
+      spec.stack = flip ? { posts, flip: true } : { posts };
+      spec.name = spec.name.replace(/ · stack a$/, '') + (flip ? ' · turned over' : ` · stack ${String.fromCharCode(97 + n)}`);
       const p = addPart(spec);
       ids[vk] = p.id; extraParts.push(p.id); slotOf[p.id] = slotKey;
     });
@@ -688,14 +728,14 @@ function stackBox(dim) {
     <label class="crow"><input type="checkbox" data-act="stackon" ${S.on ? 'checked' : ''}><b>Layer stacking magnets</b></label>
     <p class="hint">Adds a post with a magnet above and below the blocks, so printed layers stack like the π-stacked sheets of a 2D COF or MOF.</p>
     ${S.on ? `<div class="lbl">Magnets on</div>${seg('stackwhere', direct ? 'nodes' : S.where, [['nodes', 'Nodes'], ['linkers', 'Linkers', direct], ['both', 'Both', direct]])}
-      <div class="lbl">Stacking register</div>${seg('stackreg', S.register, [['AA', 'Eclipsed (AA)'], ['slip', 'Slipped (AA′)'], ['zigzag', 'Serrated']])}
-      <p class="hint">${S.register === 'AA' ? 'Each layer sits straight on the one below.' : S.register === 'slip' ? 'Each layer is offset from the one below by the same slip, so the stack leans (inclined).' : 'Layers are offset back and forth by the slip (zig-zag).'}</p>
+      <div class="lbl">Stacking register</div>${seg('stackreg', S.register, [['AA', 'Eclipsed (AA)'], ['slip', 'Slipped (AA′)'], ['zigzag', 'Serrated'], ['anti', 'Antiparallel']])}
+      <p class="hint">${S.register === 'AA' ? 'Each layer sits straight on the one below.' : S.register === 'anti' ? 'Eclipsed, but every other layer is turned over (each block turned 180° about an axis in the layer), so polar groups and bond directions point opposite ways in neighbouring layers. The turned-over blocks are prints of their own: the same shape, with the stacking magnets put in the other way round.' : S.register === 'slip' ? 'Each layer is offset from the one below by the same slip, so the stack leans (inclined).' : 'Layers are offset back and forth by the slip (zig-zag).'}</p>
       <div class="grid2">
-        ${S.register !== 'AA' ? num('slip', 'Slip <span class="unit">mm</span>', 'min="0" step="0.5"') + num('angle', 'Slip direction <span class="unit">° from a</span>', 'step="15"') : ''}
+        ${S.register !== 'AA' && S.register !== 'anti' ? num('slip', 'Slip <span class="unit">mm</span>', 'min="0" step="0.5"') + num('angle', 'Slip direction <span class="unit">° from a</span>', 'step="15"') : ''}
         ${num('spacing', 'Layer spacing <span class="unit">mm</span>', `min="0" step="1" placeholder="${st ? fmt(st.spacing, 1) : 'auto'}"`)}
         ${num('layers', 'Layers in the model', 'min="1" max="8" step="1"')}
       </div>
-      ${st ? `<p class="hint">${k ? `Slip ${fmt((S.register === 'AA' ? 0 : S.slip) / k, 2)} Å, spacing ${fmt(st.spacing / k, 2)} Å at this scale. ` : ''}${st.variants > 1 ? `${st.variants} print variants: blocks that sit at different turns in the net need their posts in different places.` : 'One print variant per block.'}${st.notes.length ? ' ' + st.notes.join(' ') : ''}</p>` : ''}` : ''}
+      ${st ? `<p class="hint">${k ? `${S.register === 'AA' || S.register === 'anti' ? '' : `Slip ${fmt(S.slip / k, 2)} Å, `}spacing ${fmt(st.spacing / k, 2)} Å at this scale. ` : ''}${st.register === 'anti' ? 'Every other layer uses the “turned over” prints.' : st.variants > 1 ? `${st.variants} print variants: blocks that sit at different turns in the net need their posts in different places.` : 'One print variant per block.'}${st.notes.length ? ' ' + st.notes.join(' ') : ''}</p>` : ''}` : ''}
   </div>`;
 }
 /** Apply a stacking change: rebuild the parts if the model is built, keeping the view. */
@@ -784,7 +824,7 @@ $('#wizard').addEventListener('click', e => {
     }
     case 'stackon': state.stack.on = el.checked; stackChanged(); return;
     case 'stackwhere': state.stack.where = v; stackChanged(); return;
-    case 'stackreg': state.stack.register = v; if (v !== 'AA' && !state.stack.slip) state.stack.slip = 8; stackChanged(); return;
+    case 'stackreg': state.stack.register = v; if (v !== 'AA' && v !== 'anti' && !state.stack.slip) state.stack.slip = 8; stackChanged(); return;
     default: return;
   }
   save(); renderWizard();
@@ -1663,10 +1703,12 @@ function showAssembly() {
   const lp = part(a.linker);
   // exact view: the real printed parts (flares, facets, pockets), posed onto the net
   const fusing = fuseMode() !== 'none';
-  const exactLook = p => state.asmLook === 'exact' || fusing || forceExact ? {
+  // antiparallel stacking: how each block turns over in the layers that are upside down
+  const anti = an.dim === 2 && a.stack?.register === 'anti';
+  const exactLook = p => ({ ...(anti ? { flipR: flipMatrix(p.spec) } : {}), ...(state.asmLook === 'exact' || fusing || forceExact ? {
     mesh: meshFor(p.spec, 'part' + p.id, true).rest, pocket: meshFor(p.spec, 'part' + p.id, true).pocket, dirs: p.spec.arms.map(x => x.netDir || x.dir),
     bodies: p.spec.model && state.style.byElement ? colorBodiesFor(p.spec, 'part' + p.id, true)?.map(b => ({ positions: b.rest, color: hexNum(b.color) })) : null,
-  } : {};
+  } : {}) });
   for (const t of Object.values(an.types)) { const p = part(a.nodes?.[t.label]); if (p && nodeLook[t.label]) Object.assign(nodeLook[t.label], exactLook(p)); }
   // stacked layers: each site's print variant, turned in the plane by the site's turn
   const st = an.dim === 2 && a.stack ? a.stack : null;
@@ -1689,7 +1731,7 @@ function showAssembly() {
   const linkerLook = lp ? linkLookOf(lp) : null;
   const linkVariant = id => { const p = part(id); return p ? (variantLook[id] ??= linkLookOf(p)) : linkerLook; };
   const stackLook = st ? {
-    layers: Array.from({ length: Math.max(1, st.layers) }, (_, k) => ({ k, parity: k % st.parities.length, off: [st.shift[0] * (st.register === 'zigzag' ? k % 2 : k), st.shift[1] * (st.register === 'zigzag' ? k % 2 : k), k * st.spacing] })),
+    layers: Array.from({ length: Math.max(1, st.layers) }, (_, k) => ({ k, parity: k % st.parities.length, flip: !!st.parities[k % st.parities.length].flip, off: [st.shift[0] * (st.register === 'zigzag' ? k % 2 : k), st.shift[1] * (st.register === 'zigzag' ? k % 2 : k), k * st.spacing] })),
     h: st.spacing / 2, parities: st.parities,
     node: (v, L) => { const id = st.nodeVar[`${v.i}|${L.parity}`]; return id ? nodeVariant(v.type, id) : nodeLook[v.type]; },
     nodeRot: v => (st.nodeTurn[v.i] != null && st.nodeVar[`${v.i}|0`] ? rotZ(st.nodeTurn[v.i]) : null),
@@ -1732,7 +1774,7 @@ function showAssembly() {
   const edgeNote = spans && Math.max(...spans) - Math.min(...spans) > 0.5
     ? `Edges (centre–centre) ${fmt(Math.min(...spans), 0)}–${fmt(Math.max(...spans), 0)} mm: ${lp ? 'a linker length for each' : 'node arms fitted to each'}, so every pair of magnets meets flush.`
     : `Edge (centre–centre) ${fmt(E, 0)} mm.`;
-  lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : edgeNote} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
+  lastBomHint = `${an.crystal ? `Placed as in the crystal, scaled ${fmt(E, 1)} mm per Å.` : edgeNote} ${lp ? 'Node magnets N-out, linker magnets S-out: nodes only stick to linkers.' : 'Alternate N-out / S-out nodes (dark / light in the preview).'}${st ? ` Stacking posts: top magnet N-out, bottom S-out${st.register === 'anti' ? ' (“turned over” prints: fit their stacking magnets the other way round from the normal print, S-out where it has N-out, then put them upside down in the 2nd, 4th… layers)' : ''}; layers ${fmt(st.spacing, 1)} mm apart${(a.k || (state.builder === 'cif' && state.cif?.scale)) ? ` (${fmt(st.spacing / (a.k || state.cif.scale), 2)} Å)` : ''}.` : ''}`;
   $('#viewInfo').textContent = `${a.net === 'cif' ? `${state.cif?.fw?.libNet ? state.cif.fw.libNet.replace('_t', '') + ', ' : ''}as in the crystal` : a.net.replace('_t', '')} — ${patch.verts.length} nodes, ${patch.edges.length} ${lp ? 'linkers' : 'direct bonds'}${editCount() ? ' · edited' : ''}`;
   renderEditBar(patch);
   applyMovieLabels();
@@ -2112,7 +2154,9 @@ async function assemblyWorkbook() {
     [2, Wr('"N-out": push the magnet in with its NORTH pole facing outwards. "S-out": SOUTH pole outwards. The Print list says how many of each every print needs.')],
     [3, Wr(a?.linker ? 'Every node arm is N-out and every linker end is S-out, so nodes only stick to linkers.' : 'Nodes alternate: dark nodes (in the preview) are N-out, light nodes S-out, so every node sticks to its neighbours.')],
     [4, Wr('Test a few pieces before filling them all: two pieces that should join must attract, not push apart.')],
-    ...(state.asm?.stack ? [[5, Wr('Stacking posts: top magnet N-out, bottom S-out, so layers stack the same way up.')]] : []),
+    ...(state.asm?.stack ? [[5, Wr(state.asm.stack.register === 'anti'
+      ? 'Stacking posts: top magnet N-out, bottom S-out. Prints named “turned over” are the same shape with their stacking magnets the other way round (S-out where the normal print has N-out); they go upside down in the 2nd, 4th… layers, so all the stacking magnets attract.'
+      : 'Stacking posts: top magnet N-out, bottom S-out, so layers stack the same way up.')]] : []),
     ...(F ? [[state.asm?.stack ? 6 : 5, Wr('Fused prints: each magnet keeps the pole of the block it is on (the N-out and S-out columns of the Print list).')]] : []),
   ];
   sheets.push({ name: 'Magnets', cols: [24, 90], rows: mag, merge: ['A1:B1'] });

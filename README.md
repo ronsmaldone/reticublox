@@ -232,11 +232,12 @@ Blocks made of atoms (molecular models, model-style SBUs and every block from a 
   - **Eclipsed (AA):** posts on the block's axis; layers sit straight on top of each other.
   - **Slipped (AA′):** the top post is offset by +½ slip and the bottom post by −½ slip, so every layer moves by the slip and the stack leans (inclined stacking).
   - **Serrated:** layers alternate between both posts at +½ slip and both at −½ slip, so the stack zig-zags.
+  - **Antiparallel:** eclipsed, but every other layer is turned over: each block is turned 180° about an axis in the layer that puts its arms back on themselves (for a linker, the one that swaps its ends). Polar groups, bond directions and any buckling of the layer point opposite ways in neighbouring layers. The upside-down layers use a "· turned over" print of each stacked block: the same shape, with its stacking magnets fitted the other way round (S-out where the normal print has N-out), so every stacking magnet still attracts. A block whose arms aren't symmetric enough to turn over in place stays the same way up, with a note.
 - **Slip** (mm) and **slip direction** (degrees from the net's *a* axis) set the offset. For a CIF, the box also gives them in Å at the model scale.
 - **Layer spacing** (mm): leave it blank for the smallest spacing at which the blocks clear each other. For thick molecular blocks this is more than the real 3.3–3.6 Å interlayer distance.
 - **Layers in the model:** how many layers the preview and the bill of materials show.
 
-**Print variants:** blocks sit in a net at different turns (in hcb, the two nodes point opposite ways), and the slip has to be the same everywhere in a layer. So a slipped or serrated stack needs several versions of a block, with the posts in different places. The app makes them automatically ("· stack a", "· stack b", …), and the bill of materials says how many of each to print. Eclipsed stacking needs only one version of each block.
+**Print variants:** blocks sit in a net at different turns (in hcb, the two nodes point opposite ways), and the slip has to be the same everywhere in a layer. So a slipped or serrated stack needs several versions of a block, with the posts in different places. The app makes them automatically ("· stack a", "· stack b", …), and the bill of materials says how many of each to print. Eclipsed stacking needs only one version of each block; antiparallel needs the normal and the "turned over" version.
 
 Stacked blocks print standing on their lower post, whose magnet end is flat, with tree supports under the arms. Changing any stacking setting rebuilds the parts.
 
