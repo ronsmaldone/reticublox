@@ -68,10 +68,13 @@ function selfTest(win) {
         // movies with a transparent background: a WebM that keeps the alpha channel, and PNG frames
         let clear = [];
         if (viewer) {
+          let stage = 'record';
           try {
             const short = { steps: [{ type: 'turn', angle: 30, dur: 0.5 }] };
-            if (mv.recordFormat(true)) {
-              const { blob } = await mv.record(viewer, short, { fps: 30, transparent: true });
+            const blob = mv.recordFormat(true) ? await mv.record(viewer, short, { fps: 30, transparent: true }).then(r => r.blob, e => { if (e.empty) return null; throw e; }) : undefined;
+            if (blob === null) clear.push('webm empty: PNG frames instead');
+            else if (blob) {
+              stage = 'decode';
               const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(blob);
               await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
               v.currentTime = 0.2; await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 1500); });
@@ -79,9 +82,10 @@ function selfTest(win) {
               const g2 = c.getContext('2d'); g2.drawImage(v, 0, 0);
               clear.push(g2.getImageData(2, 2, 1, 1).data[3] < 40 ? 'webm alpha ok' : 'webm opaque');
             } else clear.push('no webm');
+            stage = 'png';
             const fr = await mv.renderFrames(viewer, short, { fps: 30 });
             clear.push(fr.frames > 10 && fr.blob.size > 1000 ? 'png ok' : 'png failed');
-          } catch (e) { clear.push('failed: ' + e.message); }
+          } catch (e) { clear.push('failed at ' + stage + ': ' + (e?.message || e?.target?.error?.message || e?.type || String(e))); }
         }
         return { status, group: g, solid, import3d: i3, cifBuilder: typeof imp.importFramework === 'function' && /CIF/.test(builders), jsme, zip: !!window.JSZip, rcsrBridge, rcsr2d, movie, clear: clear.join(', ') };
       })()`);

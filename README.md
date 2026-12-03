@@ -32,7 +32,7 @@ The history stays in the browser on that computer only. It isn't shared with oth
   | WebM video with transparency (VP9) | recorded in real time, like a normal movie (Mac app, Chrome, Edge) | Chrome, Edge, web pages, DaVinci Resolve, OBS |
   | PNG frames (ZIP) | every frame drawn exactly, with an alpha channel (any browser) | any video editor as an image sequence (After Effects, Premiere Pro, DaVinci Resolve, Motion); the README in the ZIP gives the ffmpeg command for a ProRes 4444 .mov (Final Cut Pro, Keynote, iMovie) |
 
-  MP4 can't hold transparency, so a transparent movie is never MP4. Safari and Firefox save PNG frames.
+  MP4 can't hold transparency, so a transparent movie is never MP4. Safari and Firefox save PNG frames, and so does any computer whose video encoder can't record a transparent WebM (some Intel Macs): the app notices and saves PNG frames instead.
 
 ## Use it online
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.

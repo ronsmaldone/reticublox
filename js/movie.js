@@ -159,7 +159,13 @@ export function record(viewer, m, { scale = 1, fps = 30, grid = true, transparen
   const restore = () => { r.setPixelRatio(pr); viewer.resize(); if (viewer.grid) viewer.grid.visible = true; if (transparent) viewer.setTransparent(false); };
   let stopPlay = null, stopped = false;
   const done = new Promise((resolve, reject) => {
-    rec.onstop = () => { restore(); resolve({ blob: new Blob(chunks, { type: fmt.type.split(';')[0] }), ext: fmt.ext }); };
+    rec.onstop = () => {
+      restore();
+      const blob = new Blob(chunks, { type: fmt.type.split(';')[0] });
+      // some encoders (VP9 with alpha on some Intel Macs) record nothing at all: say so, so PNG frames can be saved instead
+      if (!blob.size) reject(Object.assign(new Error('This computer recorded an empty video.'), { empty: true }));
+      else resolve({ blob, ext: fmt.ext });
+    };
     rec.onerror = e => { restore(); reject(e.error || new Error('Recording failed.')); };
     // the first frame is on screen before recording starts; a short still lead-in and tail so players
     // don't clip the first and last frames

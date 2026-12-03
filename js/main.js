@@ -2486,9 +2486,20 @@ $('#wizard').addEventListener('click', e => {
       const png = movieOutput(m) === 'png';
       const job = png ? renderFrames(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, name, onTick: movieTick })
         : recordMovie(viewer, m, { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, transparent: m.bg === 'clear', onTick: movieTick });
-      movieStop = () => job.stop(); // stopping early keeps the video (or frames) so far
+      let stoppedEarly = false;
+      movieStop = () => { stoppedEarly = true; job.stop(); }; // stopping early keeps the video (or frames) so far
       status(png ? 'Drawing frames…' : 'Recording…');
-      job.then(({ blob, ext }) => { downloadBlob(blob, `${name}.${ext}`); status('Ready'); })
+      const opts = { scale: +m.scale || 1, fps: +m.fps || 30, grid: m.grid !== false, name, onTick: movieTick };
+      job.catch(err => {
+        // a transparent WebM came out empty (this computer's VP9 encoder can't do it): draw PNG frames instead
+        if (!err?.empty || m.bg !== 'clear' || stoppedEarly) throw err;
+        status('Drawing frames…');
+        setWarnings(['This computer could not record a WebM video with transparency, so the movie was saved as transparent PNG frames (ZIP) instead. Choose “Save as → PNG frames” to go straight to them next time.']);
+        const again = renderFrames(viewer, m, opts);
+        movieStop = () => again.stop();
+        return again;
+      })
+        .then(({ blob, ext }) => { downloadBlob(blob, `${name}.${ext}`); status('Ready'); })
         .catch(err => { status('Ready'); setWarnings([`Recording failed: ${err.message}`]); })
         .finally(movieDone);
       break;
