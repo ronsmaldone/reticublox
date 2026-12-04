@@ -85,6 +85,7 @@ export const PRESETS = {
     'Tetrakis(4-formylphenyl)methane (tetrahedral)': 'O=Cc1ccc(cc1)C(c1ccc(C=O)cc1)(c1ccc(C=O)cc1)c1ccc(C=O)cc1',
     'Tetrakis(4-dihydroxyborylphenyl)methane (TBPM, tetrahedral)': 'OB(O)c1ccc(cc1)C(c1ccc(cc1)B(O)O)(c1ccc(cc1)B(O)O)c1ccc(cc1)B(O)O',
     'Tetrakis(4-aminophenyl)ethylene (ETTA)': 'Nc1ccc(cc1)C(c1ccc(N)cc1)=C(c1ccc(N)cc1)c1ccc(N)cc1',
+    '1,3,6,8-Tetrakis(4-aminophenyl)pyrene (TAPPy)': 'Nc1ccc(cc1)-c1cc(-c2ccc(N)cc2)c2ccc3c(cc(-c4ccc(N)cc4)c4ccc1c2c34)-c1ccc(N)cc1',
     '1,3,6,8-Tetrakis(4-formylphenyl)pyrene (TFPPy)': 'O=Cc1ccc(cc1)-c1cc(-c2ccc(C=O)cc2)c2ccc3c(cc(-c4ccc(C=O)cc4)c4ccc1c2c34)-c1ccc(C=O)cc1',
     'Tetrakis(4-aminophenyl)porphyrin (TAPP)': 'Nc1ccc(cc1)-c1c2ccc(n2)c(-c2ccc(N)cc2)c2ccc([nH]2)c(-c2ccc(N)cc2)c2ccc(n2)c(-c2ccc(N)cc2)c2ccc1[nH]2',
     'Biphenyl-3,3′,5,5′-tetracarboxylic acid (nbo)': 'OC(=O)c1cc(cc(c1)C(O)=O)-c1cc(cc(c1)C(O)=O)C(O)=O',

@@ -55,7 +55,7 @@ const I_CENT = [[0, 0, 0], [0.5, 0.5, 0.5]];
 export const NETS = {
   sql: {
     name: 'sql — square lattice', dim: 2,
-    examples: 'COF-366, 2D porphyrin COFs, Cu-paddlewheel layers',
+    examples: 'COF-366, 2D porphyrin COFs, TAPPy–PDA (Py-1P; rhombic layer, plane group cmm, AA-stacked Cmmm), Cu-paddlewheel layers',
     cell: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     verts: [{ t: 'A', f: [0, 0, 0] }],
     cn: { A: 4 },
@@ -246,7 +246,7 @@ export const NETS = {
 // Per-net metadata for the builder: space group (plane group for 2D layers), a short plain
 // name, and real MOF / COF examples ('' = no common examples of that class).
 const META = {
-  sql:   { sg: 'p4mm',     title: 'square lattice',          mof: 'Cu-paddlewheel square-grid layers, Zn₂(bdc)₂ sheets', cof: 'COF-366 (porphyrin), 2D square imine COFs' },
+  sql:   { sg: 'p4mm',     title: 'square lattice',          mof: 'Cu-paddlewheel square-grid layers, Zn₂(bdc)₂ sheets', cof: 'COF-366 (porphyrin), TAPPy–PDA (Py-1P, cmm layer · Cmmm), 2D square imine COFs' },
   hcb:   { sg: 'p6mm',     title: 'honeycomb',               mof: 'Cu₃(HHTP)₂ conductive 2D MOFs', cof: 'COF-1, COF-5, TAPB–PDA, most [3+2] and [3+3] COFs' },
   kgm:   { sg: 'p6mm',     title: 'kagome',                  mof: 'Kagome paddlewheel layers', cof: 'Dual-pore [4+2] COFs (ETTA-based)' },
   hxl:   { sg: 'p6mm',     title: 'hexagonal 6-c',           mof: '', cof: '6-c planar cores (HATN, hexaphenylbenzene)' },
