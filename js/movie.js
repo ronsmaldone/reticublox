@@ -128,7 +128,7 @@ export function play(viewer, m, { onTick = () => {}, onEnd = () => {}, keepEnd =
 
 /**
  * Best video format this browser can record: MP4 where supported (Safari, recent Chrome/Electron), else WebM.
- * transparent: a format that keeps the alpha channel — only VP9/VP8 WebM (Chrome, Edge, the Mac app); MP4 can't.
+ * transparent: a format that keeps the alpha channel — only VP9/VP8 WebM (Chrome, Edge, the desktop app); MP4 can't.
  */
 export function recordFormat(transparent = false) {
   const MR = window.MediaRecorder;

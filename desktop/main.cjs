@@ -20,6 +20,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 900, minHeight: 600,
     title: 'Reticublox', backgroundColor: '#14171c', show: false,
+    // Windows and Linux take the window and taskbar icon from here; the Mac app uses its .icns
+    ...(process.platform !== 'darwin' && { icon: path.join(__dirname, 'icon.png')}),
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   if (process.env.RETICUBLOX_SELFTEST) selfTest(win);
@@ -110,6 +112,10 @@ ipcMain.handle('rcsr-data', async (_e, dim, refresh) => {
   return text;
 });
 
+// Windows groups the taskbar button and notifications under this id
+if (process.platform === 'win32') app.setAppUserModelId('org.reticublox.app');
+app.setAboutPanelOptions?.({ applicationName: 'Reticublox', copyright: 'Magnetic COF/MOF model blocks', website: 'https://ronsmaldone.github.io/reticublox/' });
+
 app.whenReady().then(() => {
   protocol.handle('app', async req => {
     const rel = decodeURIComponent(new URL(req.url).pathname);
@@ -122,11 +128,17 @@ app.whenReady().then(() => {
       return new Response('Not found', { status: 404 });
     }
   });
+  const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' },
+    ...(mac ? [{ role: 'appMenu' }] : []), { role: 'fileMenu' }, { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Reticublox README', click: () => shell.openPath(path.join(ROOT, 'README.md')) }] },
+    { role: 'help', submenu: [
+      // Windows and Linux usually have no app for .md files: open the README on GitHub there
+      { label: 'Reticublox README', click: () => mac ? shell.openPath(path.join(ROOT, 'README.md')) : shell.openExternal('https://github.com/ronsmaldone/reticublox#readme') },
+      { label: 'Tutorial', click: () => shell.openExternal('https://ronsmaldone.github.io/reticublox/tutorial/') },
+      ...(mac ? [] : [{ type: 'separator' }, { label: `About Reticublox ${app.getVersion()}`, click: () => app.showAboutPanel() }]),
+    ] },
   ]));
   createWindow();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

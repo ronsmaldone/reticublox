@@ -16,7 +16,7 @@ The top of the window has two sections. **Model builder** is where you design th
 - **Save session to a file…** downloads everything (the build, the parts, colors and style, print and magnet settings, the movie with its labels, and the camera) as a `.reticublox-session.json` file to keep, copy to another computer, hand in, or share. **Open a session file…** opens one, and it also opens build packages (`.reticublox.json`).
 - Opening a session replaces the current work, which is autosaved first, so you can always go back. **Start over** gives a clean slate the same way. Any entry in the history can also be saved to a file (⤓) or deleted (✕).
 
-The history stays in the browser on that computer only. It isn't shared with other browsers, private windows or the Mac app, so use a session file to move work between them.
+The history stays in the browser on that computer only. It isn't shared with other browsers, private windows or the desktop app, so use a session file to move work between them.
 
 **Movies** makes a movie of the model on screen, for lessons and talks:
 
@@ -25,11 +25,11 @@ The history stays in the browser on that computer only. It isn't shared with oth
 - **Position the model:** **Look along X, Y or Z** puts the camera straight along that axis, centred on the model (as built), and **−1° / +1°** turn the model about x, y or z one degree at a time (hold a button to keep turning). The panel shows the turn; **Reset** undoes it. Saved views (the start view and **Fly to view**) include the turn, and flying to a view turns the model smoothly. The Model builder has the same buttons under **✥ Position** above the 3D view (for the assembled model and for a single block); it keeps its own turn, separate from the movie's, and saved images use it.
 - **Labels and captions:** **+ Label nodes** and **+ Label linkers** put a label on every node or linker (its part name, or your own text, such as a chemical name; with several kinds of node, pick which), **+ Label one block…** labels the block you click in the 3D view, and **+ Caption** adds text at a fixed place on screen (top, bottom, a corner or the middle) for titles and explanations. Each has a size and an optional time to show (from and until, in seconds). **Chemical subscripts** (on by default) writes a number after a letter or bracket as a subscript, so Zn4O(CO2)6 shows as Zn₄O(CO₂)₆ (MOF-5 and UiO-66 are left alone). Block labels follow the model as it turns, zooms and builds up. Labels are drawn in the 3D view itself, so the recorded video has them.
 - **Start:** from the view on screen, or from a saved view.
-- **Preview** plays it in the 3D view. **Record movie** records the 3D view while it plays and saves an MP4 (Mac app, Chrome, Edge, Safari) or a WebM video, at screen size or 2–3× sharper, at 24, 30 or 60 frames per second, with or without the floor grid. Everything shown in the view is recorded: Exact parts or the simple sketch, colors and finish from Style, perspective or orthographic camera, the lime magnet pockets. The movie's steps are remembered for next time.
+- **Preview** plays it in the 3D view. **Record movie** records the 3D view while it plays and saves an MP4 (desktop app, Chrome, Edge, Safari) or a WebM video, at screen size or 2–3× sharper, at 24, 30 or 60 frames per second, with or without the floor grid. Everything shown in the view is recorded: Exact parts or the simple sketch, colors and finish from Style, perspective or orthographic camera, the lime magnet pockets. The movie's steps are remembered for next time.
 - **Background → Transparent** records the model with no background, to lay over slides or other video. **Save as** chooses:
   | Format | How it's made | Where it works |
   |---|---|---|
-  | WebM video with transparency (VP9) | recorded in real time, like a normal movie (Mac app, Chrome, Edge) | Chrome, Edge, web pages, DaVinci Resolve, OBS |
+  | WebM video with transparency (VP9) | recorded in real time, like a normal movie (desktop app, Chrome, Edge) | Chrome, Edge, web pages, DaVinci Resolve, OBS |
   | PNG frames (ZIP) | every frame drawn exactly, with an alpha channel (any browser) | any video editor as an image sequence (After Effects, Premiere Pro, DaVinci Resolve, Motion); the README in the ZIP gives the ffmpeg command for a ProRes 4444 .mov (Final Cut Pro, Keynote, iMovie) |
 
   MP4 can't hold transparency, so a transparent movie is never MP4. Safari and Firefox save PNG frames, and so does any computer whose video encoder can't record a transparent WebM (some Intel Macs): the app notices and saves PNG frames instead.
@@ -38,7 +38,12 @@ The history stays in the browser on that computer only. It isn't shared with oth
 **https://ronsmaldone.github.io/reticublox/** runs in any modern browser (Chrome, Edge, Firefox or Safari) on Mac, Windows or Linux, with nothing to install. Your parts and settings are saved in that browser.
 
 ## Download
-**Mac app:** download `Reticublox-mac-arm64.zip` (Apple Silicon, M1 and later) or `Reticublox-mac-x64.zip` (Intel Macs) from the [latest release](https://github.com/ronsmaldone/reticublox/releases/latest), unzip it and drag Reticublox to Applications. The first time, right-click the app and choose **Open**. Any other computer can run it from the source code; see below.
+Both apps are on the [latest release](https://github.com/ronsmaldone/reticublox/releases/latest) page and work without an internet connection.
+
+- **Mac:** download `Reticublox-mac-arm64.zip` (Apple Silicon, M1 and later) or `Reticublox-mac-x64.zip` (Intel Macs), unzip it and drag Reticublox to Applications. The first time, right-click the app and choose **Open**.
+- **Windows 10 and 11:** download `Reticublox-win-x64.zip` (almost every PC) or `Reticublox-win-arm64.zip` (Windows on ARM: Surface Pro X / 11, Snapdragon laptops). Right-click the zip, choose **Extract All…**, move the `Reticublox` folder somewhere permanent (for example Documents) and double-click `Reticublox.exe` inside it. The first time, Windows SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. To pin it, right-click `Reticublox.exe` → **Show more options** → **Pin to Start** or **Pin to taskbar**.
+
+Linux can run it from the source code; see below.
 
 ## Run it
 
@@ -49,7 +54,8 @@ python3 serve.py
 
 This opens http://localhost:8765 in your browser. Everything runs locally. The libraries are in `vendor/`, so you don't need an internet connection. Opening `index.html` directly (`file://`) won't work, because WebAssembly modules need to be served over HTTP.
 
-## Desktop app (Mac)
+## Desktop app (Mac and Windows)
+### Mac
 `desktop/build-mac.sh` builds a standalone Mac app. It doesn't need Python, a server or an internet connection: drag it to Applications and open it like any other app. There are two builds, each with a zip for sharing:
 
 | Mac | App | Zip |
@@ -64,7 +70,23 @@ To see which one a Mac needs, open  → About This Mac: **Chip** means Apple Sil
 - **Rebuilding after changes to the web app:** run `desktop/build-mac.sh`, or `desktop/build-mac.sh x64` for Intel Macs.
   - The first build downloads Electron's prebuilt Mac app (about 105 MB) from GitHub into `desktop/.cache/`. Node.js isn't needed.
   - To check a fresh build without opening a window, run `RETICUBLOX_SELFTEST=1 dist/mac-arm64/Reticublox.app/Contents/MacOS/Reticublox`.
-- **Files:** `desktop/main.cjs` is the app window. It serves the files from inside the app on a private `app://` address, because WebAssembly needs a real origin. `desktop/icon.svg` and `desktop/icon.icns` are the app icon.
+
+### Windows
+`desktop/build-win.sh` builds the Windows app on a Mac. It doesn't need Windows, Wine or Node.js:
+
+| Windows PC | Program | Zip |
+|---|---|---|
+| Intel or AMD (x64), almost every PC | `dist/win-x64/Reticublox/Reticublox.exe` | `dist/Reticublox-win-x64.zip` |
+| ARM (Surface Pro X / 11, Snapdragon laptops) | `dist/win-arm64/Reticublox/Reticublox.exe` | `dist/Reticublox-win-arm64.zip` |
+
+To see which one a PC needs, open Settings → System → About: **System type** says x64-based or ARM-based. The x64 build also runs on ARM PCs through emulation, but more slowly.
+
+- **How it's built:** the script unpacks Electron's prebuilt Windows app (about 115 MB, downloaded once from GitHub into `desktop/.cache/`), puts the web app in `resources/app`, renames `electron.exe` to `Reticublox.exe`, and runs `desktop/winres.py`. That script writes Reticublox's icon, name and version into the .exe, so Explorer, the taskbar and Task Manager show Reticublox.
+- **First launch:** the app isn't signed with a paid code-signing certificate, so SmartScreen may warn the first time; **More info** → **Run anyway**.
+- **The app is a folder:** `Reticublox.exe` needs the files next to it, so keep the whole folder together. There's no installer and nothing is written outside the folder except the app's saved work (in `%APPDATA%\Reticublox`).
+
+### Both
+- **Files:** `desktop/main.cjs` is the app window. It serves the files from inside the app on a private `app://` address, because WebAssembly needs a real origin. `desktop/icon.svg`, `desktop/icon.icns` (Mac) and `desktop/icon.png` (Windows) are the app icon.
 
 ## Building a model in four steps
 
@@ -332,7 +354,7 @@ In either case:
 
 Step 3 lists the built-in nets. Below that, **Any net from the RCSR** adds any net from the [Reticular Chemistry Structure Resource](http://rcsr.net). Paste the **link** to a net's page (for example `http://rcsr.net/nets/pto` or `http://rcsr.net/layers/kgm`), or type its **name** (`pto`), and press **Add net**. A net's page shows one entry from RCSR's data file, so the app reads the net from that same file:
 
-- **Mac app:** it downloads RCSR's data file from rcsr.net the first time you add a net ([3dall.txt](http://rcsr.net/data/3dall.txt), about 3,750 3D nets, 4.5 MB; or [2dall.txt](http://rcsr.net/data/2dall.txt), about 250 layers) and keeps it in its data folder, so later nets load instantly, also offline.
+- **Desktop app (Mac or Windows):** it downloads RCSR's data file from rcsr.net the first time you add a net ([3dall.txt](http://rcsr.net/data/3dall.txt), about 3,750 3D nets, 4.5 MB; or [2dall.txt](http://rcsr.net/data/2dall.txt), about 250 layers) and keeps it in its data folder, so later nets load instantly, also offline.
 - **Website:** a web page isn't allowed to read rcsr.net (it serves plain http and doesn't let other sites read it), so save the data file from rcsr.net and load it once with **⤓ Load RCSR data file…**. Your browser remembers it, so links and names work from then on.
 - **Paste a page:** you can still copy a net's whole page (select all, copy) and paste that instead; it needs no data file.
 
@@ -344,7 +366,7 @@ The app expands the coordinates by the space group's symmetry, joins the vertice
   - **Node to node:** each node arm is lengthened to suit its own edge (the part is named `· arms fitted to the net`), and the assembly turns every node so each long arm lands on a long edge.
   - The print list counts each linker length separately, and the note under it gives the range of edge lengths.
 - **Layers** given with b (or a) as the stacking axis are turned so the layer lies flat.
-- **Data source:** nothing from RCSR is bundled with Reticublox. The Mac app downloads RCSR's data file from rcsr.net on your computer; on the website you load it yourself.
+- **Data source:** nothing from RCSR is bundled with Reticublox. The desktop app downloads RCSR's data file from rcsr.net on your computer; on the website you load it yourself.
 - **Space groups:** the symmetry operations for the settings RCSR uses (origin choice 2, hexagonal axes for R groups, and non-standard settings such as P2₁/n and I2/a) are in `js/spacegroups.js`, generated once with [gemmi](https://gemmi.readthedocs.io) from International Tables data.
 
 ## Simplify prints (fewer prints and magnets)
@@ -371,7 +393,7 @@ A big model needs many prints and magnets. **Simplify prints** (top of *Parts to
 - Each arm ends in a flared tip with a blind pocket for a disc magnet. The default is 6 × 3 mm with 0.15 mm clearance; you can change this under **Print settings**.
 - **Node** magnets go in **N-out** and **linker** magnets go in **S-out**. Nodes then attract linkers and repel each other.
 - In direct node–node mode, the nodes alternate between N-out and S-out. The bill of materials lists how many of each to make.
-- The ZIP also holds a session file (`<model>.reticublox-session.json`) of the exact model on screen, crystal structure included. **Session ▾ → Open a session file…** (browser or Mac app) brings it back for reference while you build.
+- The ZIP also holds a session file (`<model>.reticublox-session.json`) of the exact model on screen, crystal structure included. **Session ▾ → Open a session file…** (browser or desktop app) brings it back for reference while you build.
 - Each STL filename includes its polarity, and the ZIP includes `ASSEMBLY_GUIDE.xlsx`, a spreadsheet (Excel, Numbers, Google Sheets, LibreOffice). **⤓ Spreadsheet** above the print list downloads it on its own:
   | Sheet | What's in it |
   |---|---|
@@ -442,7 +464,7 @@ The colors and finish are remembered, and saved images use them.
 - `js/geometry.js`: solids using Manifold CSG (block rods, flares and bulges; molecular-model atoms, bonds and fittings; magnet pockets; print orientation) and the STL writer
 - `js/chem.js`: RDKit.js parsing, ring and connection-group detection, molecule-to-block and molecule-to-model conversion, presets and SBUs
 - `js/import3d.js`: 3D file import (MOL/SDF, MOL2, XYZ, PDB, CIF with symmetry expansion), bond and bond-order perception; whole-framework import (cut the linkages, group the monomers, match the net)
-- `desktop/`: the Mac app (Electron shell, icon, build script)
+- `desktop/`: the Mac and Windows apps (Electron shell, icons, build scripts, `winres.py` for the Windows icon and name)
 - `js/rot.js`: rotation helpers (matching a set of arm directions to a site in the net)
 - `js/viewer.js`: three.js viewer for single blocks and the assembled patch
 - `examples/`: demo build packages (`index.json` lists them for the Demo model menu)

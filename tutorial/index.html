@@ -86,7 +86,7 @@
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="../"><span>⬡</span> Reticublox</a>
-  <nav class="toplinks"><a href="../">Open the app</a><a href="https://github.com/ronsmaldone/reticublox/releases/latest">Mac app</a><a href="https://github.com/ronsmaldone/reticublox">Source</a></nav>
+  <nav class="toplinks"><a href="../">Open the app</a><a href="https://github.com/ronsmaldone/reticublox/releases/latest">Mac &amp; Windows apps</a><a href="https://github.com/ronsmaldone/reticublox">Source</a></nav>
 </div></header>
 
 <main class="wrap">
@@ -147,6 +147,7 @@
 <ul>
   <li><b>In a web browser:</b> open <a href="https://ronsmaldone.github.io/reticublox/">ronsmaldone.github.io/reticublox</a> in Chrome, Edge, Firefox or Safari, on any computer. Nothing needs installing. Your work is saved in that browser.</li>
   <li><b>Mac app:</b> download <code>Reticublox-mac-arm64.zip</code> (Apple Silicon, M1 and later) or <code>Reticublox-mac-x64.zip</code> (Intel) from the <a href="https://github.com/ronsmaldone/reticublox/releases/latest">latest release</a>. Unzip it and drag Reticublox to Applications. The first time, right-click the app and choose <b>Open</b>, then <b>Open</b> again. It works without an internet connection.</li>
+  <li><b>Windows app</b> (Windows 10 and 11): download <code>Reticublox-win-x64.zip</code> (almost every PC) or <code>Reticublox-win-arm64.zip</code> (ARM laptops such as the Surface Pro X / 11) from the same page. Right-click the zip, choose <b>Extract All…</b>, keep the <code>Reticublox</code> folder somewhere permanent, and double-click <code>Reticublox.exe</code>. The first time, if Windows says “Windows protected your PC”, click <b>More info</b>, then <b>Run anyway</b>. It works without an internet connection.</li>
 </ul>
 <h3>The Reticublox window</h3>
 <figure><img src="img/02-layout.jpg" alt="The Reticublox window: the builder on the left, the 3D view in the middle, and the parts to print on the right" loading="lazy" width="1600" height="900">
@@ -251,7 +252,7 @@
   <figcaption><b>Figure 10.</b> Step 3: choose a net. Each row gives the net's symmetry, how many connections its nodes have, and example frameworks.</figcaption></figure>
 <div class="box tip">
   <span class="label">Any net from the RCSR <span class="advtag">Advanced tab</span></span>
-  <p>Below the list, <b>Any net from the RCSR</b> adds any of the thousands of nets in the RCSR database. Paste the link to a net's page (for example <code>http://rcsr.net/nets/pto</code>) or type its name, and press <span class="ui">Add net</span>. The Mac app downloads RCSR's data the first time. In a web browser, save RCSR's data file once and load it with <span class="ui">⤓ Load RCSR data file…</span>; the box explains how.</p>
+  <p>Below the list, <b>Any net from the RCSR</b> adds any of the thousands of nets in the RCSR database. Paste the link to a net's page (for example <code>http://rcsr.net/nets/pto</code>) or type its name, and press <span class="ui">Add net</span>. The Mac and Windows apps download RCSR's data the first time. In a web browser, save RCSR's data file once and load it with <span class="ui">⤓ Load RCSR data file…</span>; the box explains how.</p>
 </div>
 <figure><img src="img/13-rcsr.jpg" alt="The Any net from the RCSR box below the list of nets" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 11.</b> Add any net by its link or name.</figcaption></figure>
@@ -367,8 +368,8 @@
     Each step has its own time in seconds; ↑ and ↓ change the order. Or pick a <b>Ready-made movie</b>.</li>
   <li>Add labels if you like. <span class="ui">+ Label nodes</span> and <span class="ui">+ Label linkers</span> name every node or linker (with its part name, or your own text, such as <i>zinc oxide cluster</i>), <span class="ui">+ Label one block…</span> labels the block you click, and <span class="ui">+ Caption</span> puts a title or an explanation at the top, bottom or a corner of the picture. Type formulas plainly: with <b>Chemical subscripts</b> on, Zn4O(CO2)6 appears as Zn₄O(CO₂)₆. Each label can show for the whole movie or between two times (in seconds).</li>
   <li>Press <span class="ui">▶ Preview</span> to watch it in the 3D view.</li>
-  <li>Choose the resolution and frame rate, and press <span class="ui">● Record movie</span>. It records the 3D view while the movie plays and then saves a video file: MP4 in the Mac app, Chrome, Edge and Safari, or WebM in Firefox. Keep the window in front while it records.</li>
-  <li>To put the model over a slide or another video, set <span class="ui">Background</span> to <span class="ui">Transparent</span>. <span class="ui">Save as</span> then offers a <b>WebM video with transparency</b> (Mac app, Chrome and Edge; it keeps the transparency in Chrome, web pages, DaVinci Resolve and OBS) or <b>PNG frames</b>: a ZIP with every frame as a transparent picture, which any video editor imports as an image sequence. For Keynote or Final Cut Pro, the README in the ZIP gives a one-line ffmpeg command that turns the frames into a transparent ProRes .mov.</li>
+  <li>Choose the resolution and frame rate, and press <span class="ui">● Record movie</span>. It records the 3D view while the movie plays and then saves a video file: MP4 in the Mac and Windows apps, Chrome, Edge and Safari, or WebM in Firefox. Keep the window in front while it records.</li>
+  <li>To put the model over a slide or another video, set <span class="ui">Background</span> to <span class="ui">Transparent</span>. <span class="ui">Save as</span> then offers a <b>WebM video with transparency</b> (Mac and Windows apps, Chrome and Edge; it keeps the transparency in Chrome, web pages, DaVinci Resolve and OBS) or <b>PNG frames</b>: a ZIP with every frame as a transparent picture, which any video editor imports as an image sequence. For Keynote or Final Cut Pro, the README in the ZIP gives a one-line ffmpeg command that turns the frames into a transparent ProRes .mov.</li>
 </ol>
 <figure><img src="img/22b-movies.jpg" alt="The Movies section: a list of movie steps on the left and the MOF-5 cage half built in the 3D view" loading="lazy" width="1600" height="900">
   <figcaption><b>Figure 22.</b> Making a movie: MOF-5 building itself up.</figcaption></figure>
@@ -397,7 +398,7 @@
 <p><b>Discussion:</b> fewer magnets saves money, but what do students lose when pieces are fused? (They can no longer build the framework from its separate nodes and linkers.) A good compromise for a class: fuse each node with its linkers, then assemble the framework from those.</p>
 <h3>Download the files</h3>
 <ul>
-  <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.xlsx</code>, a spreadsheet for Excel, Numbers or Google Sheets, and a session file (<code>.reticublox-session.json</code>) of the exact model. Open the session with <span class="ui">Session ▾ → Open a session file…</span>, in the browser or the Mac app, to see the model again while you build it. Each file name includes its magnet polarity.</li>
+  <li><span class="ui">Download all (ZIP)</span> saves every part as an STL file, plus <code>ASSEMBLY_GUIDE.xlsx</code>, a spreadsheet for Excel, Numbers or Google Sheets, and a session file (<code>.reticublox-session.json</code>) of the exact model. Open the session with <span class="ui">Session ▾ → Open a session file…</span>, in the browser or the desktop app, to see the model again while you build it. Each file name includes its magnet polarity.</li>
   <li><span class="ui">⤓ Spreadsheet</span> (above the print list) downloads the assembly guide on its own. Its <b>Print list</b> sheet gives every print, its file, how many to print and how many N-out and S-out magnets it takes, with totals and two columns to tick off as you print and fit magnets. The other sheets cover magnets and polarity, the parts, and printing tips. <span class="ui">Copy</span> copies the print list so it pastes into a spreadsheet as columns.</li>
   <li><span class="ui">STL</span> next to a part downloads just that part.</li>
   <li><span class="ui">3MF</span> appears next to molecular models. It is a multicolor print, one part per element color, for PrusaSlicer, Bambu Studio or OrcaSlicer.</li>
@@ -588,7 +589,7 @@
   <dt>I can't find a button shown in this tutorial</dt>
   <dd>It's probably in the <span class="ui">Advanced</span> tab at the top of the window.</dd>
   <dt>The 3D view is empty, or says "Loading geometry engine…"</dt>
-  <dd>Wait a few seconds. If it doesn't load, use an up-to-date browser (Chrome, Edge, Firefox or Safari) or the Mac app.</dd>
+  <dd>Wait a few seconds. If it doesn't load, use an up-to-date browser (Chrome, Edge, Firefox or Safari) or the Mac or Windows app.</dd>
   <dt>A card says "⚠ angles off" or "doesn't fit the net"</dt>
   <dd>The block's arms don't point along the net's edges. Set <b>Arm directions</b> to <b>Match the net (recommended)</b>, or choose a molecule with the right number of connection points.</dd>
   <dt>Two parts push apart instead of sticking</dt>
@@ -597,8 +598,10 @@
   <dd>Reduce the clearance in <b>Print &amp; magnet settings</b> and reprint, or add a drop of superglue. If they don't fit at all, measure the magnets and enter their real size.</dd>
   <dt>The Mac app says it is from an unidentified developer, or "is damaged"</dt>
   <dd>Right-click the app and choose <b>Open</b>. If it says the app is damaged, run <code>xattr -cr /Applications/Reticublox.app</code> once in Terminal.</dd>
+  <dt>Windows says “Windows protected your PC”</dt>
+  <dd>Click <b>More info</b>, then <b>Run anyway</b>. Windows shows this for programs that aren't signed with a paid certificate; you only see it once. If <code>Reticublox.exe</code> doesn't start, make sure you extracted the whole zip first (<b>Extract All…</b>), rather than opening the program from inside the zip.</dd>
   <dt>My work disappeared</dt>
-  <dd>Look in <span class="ui">Session ▾</span>: your recent visits are autosaved there. Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the Mac app. Use <span class="ui">Session ▾ › Save session to a file…</span> to keep it as a file you can open anywhere.</dd>
+  <dd>Look in <span class="ui">Session ▾</span>: your recent visits are autosaved there. Work is saved in the browser you used, so it won't appear in a different browser, a private window, or the desktop app. Use <span class="ui">Session ▾ › Save session to a file…</span> to keep it as a file you can open anywhere.</dd>
 </dl>
 
 <!-- ================================================================== -->
@@ -622,7 +625,7 @@
 </main>
 
 <footer><div class="wrap">
-  <p>Reticublox is free and open source. <a href="../">Open the app</a> · <a href="https://github.com/ronsmaldone/reticublox">Source code and README</a> · <a href="https://github.com/ronsmaldone/reticublox/releases/latest">Mac app</a></p>
+  <p>Reticublox is free and open source. <a href="../">Open the app</a> · <a href="https://github.com/ronsmaldone/reticublox">Source code and README</a> · <a href="https://github.com/ronsmaldone/reticublox/releases/latest">Mac &amp; Windows apps</a></p>
   <p>Crystal structures in the demos come from the Crystallography Open Database (CC0) and the CURATED COFs database (MIT); sources are credited in the README. Net names are from the RCSR (rcsr.net).</p>
 </div></footer>
 </body>

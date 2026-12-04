@@ -2178,7 +2178,7 @@ async function assemblyWorkbook() {
     [B('3D blocks, molecular models, fused prints'), Wr('Print with supports (tree supports work well).')],
     [B('Molecular models'), Wr('The magnet fittings stand for the bonds formed on assembly (imine, boronate, metal–carboxylate…). For several colors, print the _multicolor.3mf file.')],
     [B('Files'), Wr('Every STL is in millimetres. Pieces in the Print list are named after their file.')],
-    [B('Session file'), Wr('The .reticublox-session.json file in the ZIP is this exact model. Open it in Reticublox (browser or Mac app) with Session ▾ → Open a session file… to see it again while you build.')],
+    [B('Session file'), Wr('The .reticublox-session.json file in the ZIP is this exact model. Open it in Reticublox (browser or desktop app) with Session ▾ → Open a session file… to see it again while you build.')],
   ];
   sheets.push({ name: 'Printing', cols: [38, 90], rows: tips, merge: ['A1:B1'] });
   return writeXLSX(sheets);
@@ -2448,7 +2448,7 @@ function moviePanel() {
       <button class="primary" data-mv="${busy && movieBusy === 'rec' ? 'stop' : 'record'}" ${(busy && movieBusy !== 'rec') || !state.asm || !m.steps.length || !fmt ? 'disabled' : ''}>${busy && movieBusy === 'rec' ? (out === 'png' ? '■ Stop (keep the frames so far)' : '■ Stop recording') : out === 'png' ? '● Save movie frames (PNG)' : `● Record movie (${fmt ? fmt.ext.toUpperCase() : 'not supported here'})`}</button>
       <p class="hint">${out === 'png'
         ? `Draws every frame exactly (${Math.round(L * (+m.fps || 30)) + 1} frames) as a PNG with a transparent background and saves them in a ZIP. Import them into a video editor as an image sequence (After Effects, Premiere Pro, DaVinci Resolve, Motion); the README in the ZIP has the ffmpeg command that makes a ProRes 4444 .mov for Final Cut Pro, Keynote or iMovie.`
-        : !fmt ? 'This browser cannot record video; use the Mac app, Chrome, Edge or Safari.'
+        : !fmt ? 'This browser cannot record video; use the Reticublox app, Chrome, Edge or Safari.'
         : `Records the 3D view in real time while the movie plays (${L.toFixed(0)} s), then saves a .${fmt.ext} file.${clear ? ' The background is transparent: the WebM keeps it in Chrome, Edge, web pages, DaVinci Resolve and OBS. For Keynote, PowerPoint or Final Cut, save PNG frames instead.' : fmt.ext === 'webm' ? ' WebM plays in browsers and VLC; for PowerPoint or Keynote, convert it to MP4.' : ''} Keep this window in front while it records.`}</p>
     </div>`;
 }
