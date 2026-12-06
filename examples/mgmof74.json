@@ -1,0 +1,58 @@
+{
+  "format": "reticublox-package",
+  "version": 1,
+  "name": "Mg-MOF-74 — one hexagonal channel",
+  "about": "Mg-MOF-74 (CPO-27-Mg), Mg₂(dobdc): Mg²⁺ ions joined by 2,5-dioxido-1,4-benzenedicarboxylate (dobdc⁴⁻). The Mg²⁺ ions form helical chains (rods) along the c axis, and the dobdc linkers join the rods into a honeycomb of one-dimensional hexagonal channels, about 11 Å across. Removing the solvent leaves each Mg²⁺ with an open coordination site pointing into the channel, which is why it binds CO₂ so strongly. Each Mg²⁺ (sphere, 4-c) is bound to four dobdc⁴⁻ and each dobdc⁴⁻ (8-c) to eight Mg²⁺. This demo is one hexagonal channel, one repeat (6.9 Å) long: 18 Mg²⁺ in the six rods and 12 dobdc⁴⁻ in the six walls. Net from the crystal structure (W. L. Queen et al., Chem. Sci. 2014, 5, 4569.).",
+  "cls": "mof",
+  "dim": 3,
+  "net": "mof74",
+  "mode": "direct",
+  "scale": 6,
+  "slots": {
+    "v:M": {
+      "source": "generic",
+      "generic": {
+        "shape": "sphere"
+      }
+    },
+    "v:L": {
+      "source": "generic",
+      "generic": {}
+    }
+  },
+  "unit": {
+    "keys": [
+      "-1,-1,0,2",
+      "-1,-1,0,5",
+      "-1,-1,0,7",
+      "-1,-1,0,9",
+      "-1,-1,0,14",
+      "-1,-1,0,16",
+      "-1,-1,0,20",
+      "-1,-1,0,22",
+      "-1,-1,0,23",
+      "-1,-1,0,24",
+      "-1,0,0,1",
+      "-1,0,0,6",
+      "-1,0,0,15",
+      "-1,0,0,19",
+      "0,-1,0,3",
+      "0,-1,0,10",
+      "0,-1,0,12",
+      "0,-1,0,21",
+      "0,-1,0,23",
+      "0,-1,0,25",
+      "0,0,0,0",
+      "0,0,0,4",
+      "0,0,0,8",
+      "0,0,0,11",
+      "0,0,0,13",
+      "0,0,0,17",
+      "0,0,0,18",
+      "0,0,0,21",
+      "0,0,0,22",
+      "0,0,0,26"
+    ],
+    "label": "one hexagonal channel"
+  }
+}

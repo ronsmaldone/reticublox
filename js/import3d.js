@@ -443,7 +443,27 @@ function writeV2000(atoms, bonds, title) {
 //   'synthesis' the bonds made when the framework forms (carboxylate O–metal, both B–O bonds of a boronate ester);
 //               a link of two bonds then shares one magnet.
 // Imine C=N, metal–N and metal–O(H) bonds are the same either way.
-export function importFramework(text, filename = '', { joint = 'bond' } = {}) {
+const ROD_NOTE = 'The metal ions and carboxylates form endless chains (a rod MOF), so there is no single bond to cut: each metal ion is its own block, joined to the linkers at the metal–O bonds made in synthesis.';
+export function importFramework(text, filename = '', opts = {}) {
+  try {
+    const fw = importFrameworkOnce(text, filename, opts);
+    // cut at the synthesis bonds already: is it a rod MOF (no other way to cut it)?
+    if (fw.joint === 'synthesis' && fw.cls === 'mof') {
+      try { importFrameworkOnce(text, filename, { ...opts, joint: 'bond', probe: true }); } catch (e) { if (e.endless) { fw.rod = true; fw.notes.unshift(ROD_NOTE); } }
+    }
+    return fw;
+  } catch (e) {
+    // rod MOFs (MOF-74 …): the metals and carboxylates form endless chains, so no single bond cuts the
+    // metal part into finite blocks. Cut every metal–O bond instead: each metal ion is then a block.
+    if ((opts.joint || 'bond') !== 'bond' || !e.endless) throw e;
+    const fw = importFrameworkOnce(text, filename, { ...opts, joint: 'synthesis' });
+    fw.notes.unshift(ROD_NOTE);
+    fw.rod = true;
+    return fw;
+  }
+}
+
+function importFrameworkOnce(text, filename = '', { joint = 'bond', guests = 'drop', probe = false } = {}) {
   const base = filename.replace(/\.[^.]+$/, '') || 'Framework';
   if (!/\.cif$/i.test(filename) && !/_cell_length_a/.test(text))
     throw new Error('A whole framework needs a CIF (it holds the unit cell). Export the crystal structure as .cif.');
@@ -547,34 +567,56 @@ export function importFramework(text, filename = '', { joint = 'bond' } = {}) {
   const isCut = (i, j, sh) => cutKey.has(`${i}>${j}|${sh}`);
 
   // ---- 3. pieces (each a finite molecule, unwrapped across the cell edges)
-  const frag = new Array(n).fill(-1), off = new Array(n).fill(null), frags = [];
-  for (let s = 0; s < n; s++) {
-    if (frag[s] >= 0 || solvent.has(s)) continue;
-    const id = frags.length, atoms = [s];
-    frag[s] = id; off[s] = [0, 0, 0];
-    for (let k = 0; k < atoms.length; k++) {
-      const u = atoms[k];
-      for (const [w, sh] of nb[u]) {
-        if (isCut(u, w, sh) || solvent.has(w)) continue;
-        const o = v3.add(off[u], sh);
-        if (frag[w] < 0) { frag[w] = id; off[w] = o; atoms.push(w); }
-        else if (v3.len(v3.sub(off[w], o)) > 0.5) throw new Error('After cutting the linkages a piece is still an endless network, so this framework has a linkage Reticublox does not recognise yet.');
+  let frag, off, frags, strays;
+  const fragment = () => {
+    frag = new Array(n).fill(-1); off = new Array(n).fill(null); frags = [];
+    for (let s = 0; s < n; s++) {
+      if (frag[s] >= 0 || solvent.has(s)) continue;
+      const id = frags.length, atoms = [s];
+      frag[s] = id; off[s] = [0, 0, 0];
+      for (let k = 0; k < atoms.length; k++) {
+        const u = atoms[k];
+        for (const [w, sh] of nb[u]) {
+          if (isCut(u, w, sh) || solvent.has(w)) continue;
+          const o = v3.add(off[u], sh);
+          if (frag[w] < 0) { frag[w] = id; off[w] = o; atoms.push(w); }
+          else if (v3.len(v3.sub(off[w], o)) > 0.5) throw Object.assign(new Error('After cutting the linkages a piece is still an endless network, so this framework has a linkage Reticublox does not recognise yet.'), { endless: true });
+        }
       }
+      frags.push({ id, atoms, links: [] });
     }
-    frags.push({ id, atoms, links: [] });
-  }
-  // links: piece F (copy in cell 0) → piece G in cell `shift`, through cut atom a (in F) – b (in G)
-  // several cut bonds between the same two pieces (a K⁺ held by two O's of one cyclodextrin) are one connection
-  for (const c of cuts) for (const [x, y, sh] of [[c.a, c.b, c.sh], [c.b, c.a, c.sh.map(s => -s)]]) {
-    const F = frags[frag[x]], to = frag[y], shift = v3.sub(v3.add(sh, off[x]), off[y]);
-    const pair = { atom: x, partner: y, partnerShift: v3.add(sh, off[x]) };
-    const link = F.links.find(l => l.to === to && v3.len(v3.sub(l.shift, shift)) < 0.5);
-    if (link) link.pairs.push(pair); else F.links.push({ to, shift, pairs: [pair] });
-  }
-  const strays = frags.filter(f => f.links.length < 2);
-  if (strays.some(f => f.links.length === 1)) notes.push(`${strays.filter(f => f.links.length === 1).length} piece(s) with a single linkage (end caps or defects) left out.`);
+    // links: piece F (copy in cell 0) → piece G in cell `shift`, through cut atom a (in F) – b (in G)
+    // several cut bonds between the same two pieces (a K⁺ held by two O's of one cyclodextrin) are one connection
+    for (const c of cuts) for (const [x, y, sh] of [[c.a, c.b, c.sh], [c.b, c.a, c.sh.map(s => -s)]]) {
+      if (frag[x] < 0 || frag[y] < 0 || !isCut(x, y, sh)) continue; // solvent, or a guest's bond kept whole
+      const F = frags[frag[x]], to = frag[y], shift = v3.sub(v3.add(sh, off[x]), off[y]);
+      const pair = { atom: x, partner: y, partnerShift: v3.add(sh, off[x]) };
+      const link = F.links.find(l => l.to === to && v3.len(v3.sub(l.shift, shift)) < 0.5);
+      if (link) link.pairs.push(pair); else F.links.push({ to, shift, pairs: [pair] });
+    }
+    strays = frags.filter(f => f.links.length < 2);
+  };
+  fragment();
+  if (probe) return null; // only asked whether the cut leaves finite pieces
+  // guest molecules bound to the framework by one linkage (CO₂ on an open metal site): left out, or kept
+  // as part of the block they are bound to
+  const bound = strays.filter(f => f.links.length === 1 && f.atoms.some(i => el(i) !== 'H') && frags[f.links[0].to].links.length >= 2);
+  const guestFormula = f => { const c = {}; for (const i of f.atoms) c[el(i)] = (c[el(i)] || 0) + 1; return Object.entries(c).sort(([x], [y]) => (x === 'C' ? -1 : y === 'C' ? 1 : x < y ? -1 : 1)).map(([e, k]) => e + (k > 1 ? String(k).replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[d]) : '')).join(''); };
+  const guestNames = [...new Set(bound.map(guestFormula))].join(', ');
+  const boundGuests = bound.length;
+  if (bound.length && guests === 'keep') {
+    for (const f of bound) for (const q of f.links[0].pairs) {
+      const sh = v3.sub(q.partnerShift, off[q.atom]);
+      cutKey.delete(`${q.atom}>${q.partner}|${sh}`); cutKey.delete(`${q.partner}>${q.atom}|${sh.map(x => -x)}`);
+    }
+    fragment();
+    notes.push(`${bound.length} bound guest molecule(s) (${guestNames}) per cell kept, each printed as part of the block it is bound to.`);
+  } else if (bound.length) notes.push(`${bound.length} bound guest molecule(s) (${guestNames}) per cell left out (Bound guests → Keep puts them on the model).`);
+  else if (strays.some(f => f.links.length === 1)) notes.push(`${strays.filter(f => f.links.length === 1).length} piece(s) with a single linkage (end caps or defects) left out.`);
   if (strays.some(f => !f.links.length && f.atoms.some(i => el(i) !== 'H'))) notes.push('Unbonded guests (solvent or loose atoms) left out.');
   const real = frags.filter(f => f.links.length >= 2);
+  const realIds = new Set(real.map(f => f.id));
+  for (const f of real) f.links = f.links.filter(l => realIds.has(l.to));
 
   // types: same formula and same number of linkages
   const formula = f => {
@@ -694,13 +736,13 @@ export function importFramework(text, filename = '', { joint = 'bond' } = {}) {
       const { fixed, ...rest } = o;
       ideal.push({ ...rest, label });
     }
-    return { name: base, cls, dim, net: libNet, libNet, mode, types: ideal, notes, joint, twoWays };
+    return { name: base, cls, dim, net: libNet, libNet, mode, types: ideal, notes, joint, twoWays, guests, boundGuests, guestNames };
   }
   // copies that are mirror images of the printed piece (a chiral conformation and its enantiomer)
   const mirrors = crystalNet.nodePose.filter(p => p.mirror).length + (crystalNet.linkPose || []).flat().filter(p => p?.mirror).length;
   if (mirrors) notes.push('Some copies in the crystal are mirror images of the printed piece: the model shows them mirrored. To build them exactly, print those with the part mirrored in the slicer.');
   if (loose > 0.1) notes.push(`The copies of a building block in this crystal differ by up to ${loose.toFixed(2)} Å; the most typical one is printed for all of them.`);
-  return { name: base, cls, dim, net: 'cif', libNet, mode, types: out, notes, crystalNet, joint, twoWays };
+  return { name: base, cls, dim, net: 'cif', libNet, mode, types: out, notes, crystalNet, joint, twoWays, guests, boundGuests, guestNames };
 
   /**
    * The crystal's own net. Each node sits at the centre of its connection points; each link runs from node

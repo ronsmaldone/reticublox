@@ -805,6 +805,7 @@ $('#wizard').addEventListener('click', e => {
     case 'cifblock': state.cif.sel = +v; previewCif(+v); break;
     case 'cifbuild': buildCif(); break;
     case 'cifjoint': if (state.cif && v !== (state.cif.joint || 'bond')) recutCif(v); break;
+    case 'cifguests': if (state.cif && v !== (state.cif.guests || 'drop')) recutCif(undefined, v); break;
     case 'mstyle': setModelStyle(v); return;
     case 'style': {
       const s = slot(key);
@@ -1023,9 +1024,9 @@ fwIn.addEventListener('change', async () => {
   if (!f) return;
   status(`Reading ${f.name}…`);
   try {
-    const text = await f.text(), joint = state.cif?.joint || 'bond';
-    const fw = importFramework(text, f.name, { joint });
-    state.cif = { name: fw.name, fw, scale: state.cif?.scale ?? 10, sel: 0, joint, file: f.name, ...keepText(text) };
+    const text = await f.text(), joint = state.cif?.joint || 'bond', guests = state.cif?.guests || 'drop';
+    const fw = importFramework(text, f.name, { joint, guests });
+    state.cif = { name: fw.name, fw, scale: state.cif?.scale ?? 10, sel: 0, joint: fw.joint, guests, file: f.name, ...keepText(text) };
     state.cifError = '';
     cifCache.clear(); cifK = { key: '', k: 0 };
     registerCifNet();
@@ -1039,7 +1040,7 @@ fwIn.addEventListener('change', async () => {
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
   return `<div class="seg builder adv">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
-    <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<optgroup label="${esc(d.name)}"><option value="${esc(d.file)}">Generic net blocks</option>${d.cif ? `<option value="${esc(d.cif)}">Molecular model from the crystal structure</option>` : ''}</optgroup>`).join('')}</select></label>
+    <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<optgroup label="${esc(d.name)}"><option value="${esc(d.file)}">Generic net blocks</option>${d.cif ? `<option value="${esc(d.cif)}">Molecular model from the crystal structure</option>` : ''}${(d.more || []).map(m => `<option value="${esc(m.file)}">${esc(m.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <button class="ghost small adv" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
       <button class="ghost small adv" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>
     ${state.builder === 'cif' ? `<div class="simplecif simple-only">This model was built from a crystal structure (CIF). Its settings are below.<br><button class="ghost small" data-act="builder" data-v="scratch">← Back to the step-by-step builder</button></div>` : ''}`;
@@ -1090,13 +1091,13 @@ async function loadPackage(pkg, base = '') {
 /** The CIF itself, kept so the structure can be cut again (another joint choice); saved only if it is small. */
 let cifTextMem = null;
 const keepText = text => { cifTextMem = text; return text.length < 400000 ? { text } : {}; };
-/** Cut the crystal structure again with the other joint choice, keeping the scale and the unit shown. */
-function recutCif(joint) {
+/** Cut the crystal structure again (another joint choice, or bound guests kept or left out), keeping the scale and the unit shown. */
+function recutCif(joint = state.cif?.joint || 'bond', guests = state.cif?.guests || 'drop') {
   const C = state.cif, text = C?.text || cifTextMem;
-  if (!text) { setWarnings(['Choose the CIF again to change where the magnets meet.']); return; }
+  if (!text) { setWarnings(['Choose the CIF again to change how it is cut into blocks.']); return; }
   try {
-    const fw = importFramework(text, C.file || `${C.name}.cif`, { joint });
-    Object.assign(C, { fw, joint, sel: 0 });
+    const fw = importFramework(text, C.file || `${C.name}.cif`, { joint, guests });
+    Object.assign(C, { fw, joint: fw.joint, guests, sel: 0 });
     cifCache.clear(); cifK = { key: '', k: 0 };
     registerCifNet();
     if (state.asm && state.asm.net === fw.net) buildCif(); else previewCif(0);
@@ -1112,10 +1113,10 @@ async function loadCifPackage(pkg, base) {
   if (!text) throw new Error('The package has no crystal structure.');
   status(`Reading ${pkg.cif || 'the crystal structure'}…`);
   await new Promise(r => setTimeout(r, 20));
-  const file = (pkg.cif || 'structure.cif').split('/').pop(), joint = pkg.joint || 'bond';
-  const fw = importFramework(text, file, { joint });
+  const file = (pkg.cif || 'structure.cif').split('/').pop(), joint = pkg.joint || 'bond', guests = pkg.guests || 'drop';
+  const fw = importFramework(text, file, { joint, guests });
   state.builder = 'cif';
-  state.cif = { name: (pkg.name || fw.name).split(' — ')[0], fw, scale: pkg.scale || 10, sel: 0, joint, file, ...keepText(text) }; // parts named after the framework
+  state.cif = { name: (pkg.name || fw.name).split(' — ')[0], fw, scale: pkg.scale || 10, sel: 0, joint: fw.joint, guests, file, ...keepText(text) }; // parts named after the framework
   state.cifError = '';
   cifCache.clear(); cifK = { key: '', k: 0 };
   registerCifNet();
@@ -1282,7 +1283,10 @@ function renderCif() {
   const node = blocks.find(([t]) => t.role === 'node')?.[1].spec, link = blocks.find(([t]) => t.role === 'linker')?.[1].spec;
   const E = node ? 2 * meanArm(node) + (link ? reach(link.arms[0]) + reach(link.arms[1]) : 0) : 0;
   html += section(3, 'Size and build', `
-    ${fw.twoWays ? `<div class="lbl">Magnets meet at</div>
+    ${fw.boundGuests ? `<div class="lbl">Bound guests (${esc(fw.guestNames)})</div>
+      <div class="seg small"><button data-act="cifguests" data-v="drop" class="${(C.guests || 'drop') === 'drop' ? 'on' : ''}" title="The empty framework">Leave out</button><button data-act="cifguests" data-v="keep" class="${C.guests === 'keep' ? 'on' : ''}" title="Each guest molecule is printed as part of the block it is bound to">Keep on the model</button></div>
+      <p class="hint">${C.guests === 'keep' ? `Each ${esc(fw.guestNames)} is printed on the block it is bound to (an open metal site), placed as in the crystal. Where the crystal has a site only partly filled, the model fills every one.` : `The crystal has ${esc(fw.guestNames)} bound to the framework (on open metal sites); the model leaves it out. Keep it to print each one on its block.`}</p>` : ''}
+    ${fw.twoWays && !fw.rod ? `<div class="lbl">Magnets meet at</div>
       <div class="seg small"><button data-act="cifjoint" data-v="bond" class="${(C.joint || 'bond') === 'bond' ? 'on' : ''}" title="Each link is cut at one single bond (a carboxylate's C–C, the B–C bond beside a boronate ester), so every bond length and angle in the model is the crystal's">Middle of a single bond</button><button data-act="cifjoint" data-v="synthesis" class="${C.joint === 'synthesis' ? 'on' : ''}" title="Each link is cut at the bonds made when the framework forms (carboxylate O–metal, the B–O bonds of a boronate ester); where a link has two such bonds they share one magnet">Bond made in synthesis</button></div>
       <p class="hint">${C.joint === 'synthesis' ? 'Cut at the bonds made when the framework forms: the linker keeps its whole carboxylate (or the boronate ester stays split between its catechol and boron). Two bonds in one link share a magnet, so they bend a little where they meet.' : 'Cut at one single bond beside each linkage, so the model is exact: every bond length and angle is the crystal’s.'}</p>` : ''}
     ${modelStyleSeg()}
@@ -1620,18 +1624,19 @@ function printList(separate = false) {
   const layers = st ? st.layers : 1, nP = st ? st.parities.length : 1;
   const part = id => state.parts.find(p => p.id === id);
   const rows = new Map();
-  const add = (id, pol) => {
+  const add = (id, pol, mirror = false) => {
     const p = part(id); if (!p) return;
-    const k = `${id}|${pol}`;
-    if (!rows.has(k)) rows.set(k, { part: p, pol, count: 0, magnets: p.spec.arms.length + (p.spec.stack?.posts.length || 0) });
+    const k = `${id}|${pol}|${mirror}`;
+    if (!rows.has(k)) rows.set(k, { part: p, pol, mirror, count: 0, magnets: p.spec.arms.length + (p.spec.stack?.posts.length || 0) });
     rows.get(k).count++;
   };
   for (let k = 0; k < layers; k++) {
     const par = k % nP;
-    for (const v of patch.verts) add((st && st.nodeVar[`${v.i}|${par}`]) || a.nodes?.[v.type], !a.linker && v.color === 1 ? 'S' : 'N');
+    // a crystal's sites can hold mirror images of the printed piece (MOF-74's Mg²⁺): counted apart
+    for (const v of patch.verts) add((st && st.nodeVar[`${v.i}|${par}`]) || a.nodes?.[v.type], !a.linker && v.color === 1 ? 'S' : 'N', !!an.nodePose?.[v.i]?.mirror);
     if (a.linker) patch.edges.forEach(([pa, pb], n) => { const id = edgeLinker(a, an, patch, n); add((st && st.linkVar[`${id}@${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || id, 'S'); });
   }
-  const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol));
+  const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol) || x.mirror - y.mirror);
   const reps = a.reps || 2;
   return {
     rows: list,
@@ -1640,13 +1645,15 @@ function printList(separate = false) {
     scope: `${a.reps === 0 && a.unit ? (a.unit.label || 'demo unit') : an.dim === 3 ? `${reps}×${reps}×${reps} cells` : `${reps}×${reps} cells`}${st ? `, ${layers} layer${layers === 1 ? '' : 's'}` : ''}${editCount() ? ', with your edits' : ''}`,
   };
 }
+/** A print-list row's name: the part, and whether this many are its mirror image. */
+const rowName = r => r.part.spec.name + (r.mirror ? ' — mirror image (mirror the part in the slicer)' : '');
 function renderPrintList() {
   const el = $('#bom'), L = printList();
   if (!L || !L.rows.length) { el.innerHTML = ''; fillPartCounts(null); return; }
   el.innerHTML = `<div class="bomhead"><b>To build the model on screen</b><span><button class="ghost small" id="copyList" title="Copy this list, to paste into a spreadsheet">Copy</button> <button class="ghost small" id="dlGuide" title="Download the assembly guide as a spreadsheet (.xlsx): print list with tick boxes, magnets and polarity, parts, printing tips">⤓ Spreadsheet</button></span></div>
     <span class="hint">${L.scope}</span>
     <table><tr><th>Print</th><th>Pole</th><th class="num">Magnets each</th><th class="num">Number</th></tr>
-    ${L.rows.map(r => `<tr><td>${esc(r.part.spec.name)}</td><td>${r.poles ? poleTags(r.poles) : polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
+    ${L.rows.map(r => `<tr><td>${esc(rowName(r))}</td><td>${r.poles ? poleTags(r.poles) : polTag(r.pol)}</td><td class="num">${r.magnets}</td><td class="num">× ${r.count}</td></tr>`).join('')}
     <tr class="tot"><td>Prints in all</td><td></td><td></td><td class="num">${L.prints}</td></tr>
     <tr class="tot"><td>Magnets in all</td><td></td><td></td><td class="num">${L.magnets}</td></tr></table>
     ${lastBomHint ? `<div class="hint">${lastBomHint}</div>` : ''}`;
@@ -1664,7 +1671,7 @@ function printListText() {
   const L = printList(); if (!L) return '';
   // tab-separated: pastes into a spreadsheet as columns, and reads as a table in a text editor
   return [`Reticublox print list (${L.scope})`, '', ['Print', 'Pole', 'Magnets each', 'Number'].join('\t'),
-    ...L.rows.map(r => [r.part.spec.name, r.poles ? `${r.poles.N} N-out + ${r.poles.S} S-out` : `${r.pol}-out`, r.magnets, r.count].join('\t')),
+    ...L.rows.map(r => [rowName(r), r.poles ? `${r.poles.N} N-out + ${r.poles.S} S-out` : `${r.pol}-out`, r.magnets, r.count].join('\t')),
     '', `Prints in all\t\t\t${L.prints}`, `Magnets in all\t\t\t${L.magnets}`].join('\n');
 }
 $('#bom').addEventListener('click', async e => {
@@ -2122,7 +2129,7 @@ async function assemblyWorkbook() {
     const T = r.type, part = T ? (T.single ? T.part : null) : r.part, mesh = T ? T.mesh : meshFor(part.spec, 'part' + part.id);
     const nN = r.poles ? r.poles.N : r.pol === 'N' ? r.magnets : 0, nS = r.poles ? r.poles.S : r.pol === 'S' ? r.magnets : 0;
     const k = rows.length + 1;
-    rows.push([Wr(r.part.spec.name), part ? fileName(part) : `fused/${fusedFile(T)}`, r.magnets, nN, nS, r.count,
+    rows.push([Wr(r.mirror ? rowName(r) : r.part.spec.name), part ? fileName(part) : `fused/${fusedFile(T)}`, r.magnets, nN, nS, r.count,
       { f: `C${k}*F${k}`, v: r.magnets * r.count }, { f: `D${k}*F${k}`, v: nN * r.count }, { f: `E${k}*F${k}`, v: nS * r.count },
       sizeOf(mesh), mesh.volume ? PLA(mesh.volume) : '', '', '']);
   }

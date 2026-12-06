@@ -38,5 +38,16 @@
     "file": "cdmof1.json",
     "name": "CD-MOF-1 — one (γ-CD)₆ cube",
     "cif": "cdmof1_cif.json"
+  },
+  {
+    "file": "mgmof74.json",
+    "name": "Mg-MOF-74 — one hexagonal channel",
+    "cif": "mgmof74_cif.json",
+    "more": [
+      {
+        "file": "mgmof74_co2_cif.json",
+        "label": "Molecular model with CO₂ on the open metal sites"
+      }
+    ]
   }
 ]

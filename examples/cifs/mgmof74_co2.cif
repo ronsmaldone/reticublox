@@ -1,0 +1,111 @@
+#------------------------------------------------------------------------------
+#$Date: 2016-02-18 16:37:37 +0100 (Thu 18 de Feb de 2016) $
+#$Revision: 176729 $
+#$URL: svn://www.crystallography.net/cod/cif/1/51/74/1517475.cif $
+#------------------------------------------------------------------------------
+#
+# This file is available in the Crystallography Open Database (COD),
+# http://www.crystallography.net/
+#
+# All data on this site have been placed in the public domain by the
+# contributors.
+# Trimmed for the Reticublox Mg-MOF-74 demos: the powder pattern and the bond/angle
+# lists are left out; the cell, symmetry and atom sites are as deposited.
+# CO2 (C2a, O2a, O2b, occupancy 0.825) is bound end-on to the open Mg site.
+#
+data_1517475
+loop_
+_publ_author_name
+'Queen, Wendy L.'
+'Hudson, Matthew R.'
+'Bloch, Eric D.'
+'Mason, Jarad A.'
+'Gonzalez, Miguel I.'
+'Lee, Jason S.'
+'Gygi, David'
+'Howe, Joshua D.'
+'Lee, Kyuho'
+'Darwish, Tamim A.'
+'James, Michael'
+'Peterson, Vanessa K.'
+'Teat, Simon J.'
+'Smit, Berend'
+'Neaton, Jeffrey B.'
+'Long, Jeffrey R.'
+'Brown, Craig M.'
+_publ_section_title
+;
+ Comprehensive study of carbon dioxide adsorption in the metal--organic
+ frameworks M2(dobdc) (M = Mg, Mn, Fe, Co, Ni, Cu, Zn)
+;
+_journal_issue                   12
+_journal_name_full               'Chem. Sci.'
+_journal_page_first              4569
+_journal_paper_doi               10.1039/C4SC02064B
+_journal_volume                  5
+_journal_year                    2014
+_chemical_formula_sum            'C4.82 H Mg O4.65'
+_chemical_formula_weight         157.65
+_chemical_name_systematic        ' ?'
+_space_group_IT_number           148
+_symmetry_cell_setting           trigonal
+_symmetry_space_group_name_Hall  '-R 3'
+_symmetry_space_group_name_H-M   'R -3 :H'
+_audit_creation_date             2014-01-16T13:09
+_audit_creation_method           'from EXP file using GSAS2CIF'
+_audit_update_record
+' 2014-01-16T13:09  Initial CIF as created by GSAS2CIF'
+_cell_angle_alpha                90.0
+_cell_angle_beta                 90.0
+_cell_angle_gamma                120.0
+_cell_formula_units_Z            18
+_cell_length_a                   25.8728(8)
+_cell_length_b                   25.8728
+_cell_length_c                   6.87004(30)
+_cell_measurement_temperature    10
+_cell_volume                     3982.7(2)
+_gsas_exptl_extinct_corr_t_min   1.00000
+_gsas_exptl_extinct_corr_t_max   1.00000
+#END Tags that were not found in dictionaries
+loop_
+_space_group_symop_operation_xyz
+'x, y, z'
+'-y, x-y, z'
+'-x+y, -x, z'
+'x+2/3, y+1/3, z+1/3'
+'-y+2/3, x-y+1/3, z+1/3'
+'-x+y+2/3, -x+1/3, z+1/3'
+'x+1/3, y+2/3, z+2/3'
+'-y+1/3, x-y+2/3, z+2/3'
+'-x+y+1/3, -x+2/3, z+2/3'
+'-x, -y, -z'
+'y, -x+y, -z'
+'x-y, x, -z'
+'-x+2/3, -y+1/3, -z+1/3'
+'y+2/3, -x+y+1/3, -z+1/3'
+'x-y+2/3, x+1/3, -z+1/3'
+'-x+1/3, -y+2/3, -z+2/3'
+'y+1/3, -x+y+2/3, -z+2/3'
+'x-y+1/3, x+2/3, -z+2/3'
+loop_
+_atom_site_type_symbol
+_atom_site_label
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_thermal_displace_type
+_atom_site_U_iso_or_equiv
+_atom_site_symmetry_multiplicity
+Mg Mg 0.3804(4) 0.3515(4) 0.1382(10) 1.0 Uiso 0.0114(20) 18
+O O1 0.32522(30) 0.29556(31) 0.3620(11) 1.0 Uiso 0.0123(13) 18
+O O2 0.30284(33) 0.2288(4) 0.5976(10) 1.0 Uiso 0.0123(13) 18
+O O3 0.3539(4) 0.2744(4) 0.0023(12) 1.0 Uiso 0.0123(13) 18
+C C1 0.31582(32) 0.24659(33) 0.4239(9) 1.0 Uiso 0.0203(6) 18
+C C2 0.32894(31) 0.20868(28) 0.2858(9) 1.0 Uiso 0.0203(6) 18
+C C3 0.34593(31) 0.22389(34) 0.0919(10) 1.0 Uiso 0.0203(6) 18
+C C4 0.35265(34) 0.18251(34) -0.0272(9) 1.0 Uiso 0.0203(6) 18
+H H 0.3606(5) 0.1904(5) -0.1737(15) 1.0 Uiso 0.0073(28) 18
+O O2b 0.2283(8) 0.7573(8) 0.6018(23) 0.825(7) Uiso 0.097(6) 18
+C C2a 0.1773(6) 0.7214(5) 0.6003(17) 0.825(7) Uiso 0.052(4) 18
+O O2a 0.1283(4) 0.6856(4) 0.5999(13) 0.825(7) Uiso 0.0114(26) 18

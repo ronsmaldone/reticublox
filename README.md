@@ -96,7 +96,7 @@ The left panel walks you through four steps. Each finished step collapses to a o
 2. **Dimensionality: 2D or 3D.**
 3. **Topology.** Browse **by net** or **by space group** (plane group for 2D layers). Each net shows its space group, connectivity and real MOF or COF examples. Nets with examples for your framework type are listed first.
    - 2D nets: sql, hcb, kgm, hxl, kgd
-   - 3D nets: dia, pcu, bcu, fcu, nbo, tbo, ctn, bor, pts (two variants), stp, srs, acs, sod, and cdmof (the 4,8-connected net of CD-MOF-1, from its crystal structure; it is not in the RCSR)
+   - 3D nets: dia, pcu, bcu, fcu, nbo, tbo, ctn, bor, pts (two variants), stp, srs, acs, sod, cdmof (the 4,8-connected net of CD-MOF-1, from its crystal structure; it is not in the RCSR) and mof74 (Mg²⁺ ions and dobdc⁴⁻ of MOF-74 as a 4,8-connected net, from the Mg₂(dobdc) crystal structure)
 4. **Building blocks.**
    - First choose whether nodes connect **through a linker** or **directly node–node**. Direct bonding is only offered for nets where it works, and the app sets a sensible default.
    - There is one card per node type, plus one for the linker. Each card can be:
@@ -122,7 +122,9 @@ Each demo comes in two modes, with the same cage and the same counts:
 - **Generic net blocks:** compact *reticular blocks* (6 mm per Å) that show the net: nodes with arms along its edges, linkers as rods with a bulge per ring. Quick to print, and the clearest way to show how a framework is built from nodes and linkers.
 - **Molecular model from the crystal structure:** the framework's real crystal structure (CIF) cut into its building blocks, every block the actual molecule or metal cluster with its atoms and bonds (9 mm per Å). Each block sits exactly as in the crystal, and the magnets meet in the middle of each bond that links two blocks, so the assembled cage has the crystal's own bond lengths and angles. These look like the chemistry, and can be printed in several colors (one per element, see *Multicolor printing*); they take longer to print.
 
-Both use the default print settings (6 × 3 mm magnets), with the magnets in the middle of a single bond beside each linkage. **Magnets meet at → Bond made in synthesis** (in step 4 for the generic blocks, and in *Size and build* for the molecular models) moves them to the bonds made when the framework forms instead: the metal–O bonds of each carboxylate in MOF-5, HKUST-1 and UiO-66, and the B–O bonds of each boronate ester in COF-5 and COF-108. ZIF-8, COF-300 and CD-MOF-1 are the same either way. After loading you can change the scale (lower it for smaller pieces), any card's style, or the Size menu to show more of the framework.
+Mg-MOF-74 also has a third mode, **Molecular model with CO₂ on the open metal sites**: the same molecular model with a CO₂ molecule on every Mg²⁺, bound end-on through one oxygen as in the neutron diffraction structure of CO₂-loaded Mg₂(dobdc).
+
+Both use the default print settings (6 × 3 mm magnets), with the magnets in the middle of a single bond beside each linkage. **Magnets meet at → Bond made in synthesis** (in step 4 for the generic blocks, and in *Size and build* for the molecular models) moves them to the bonds made when the framework forms instead: the metal–O bonds of each carboxylate in MOF-5, HKUST-1 and UiO-66, and the B–O bonds of each boronate ester in COF-5 and COF-108. ZIF-8, COF-300 and CD-MOF-1 are the same either way. Mg-MOF-74 is a rod MOF and is always cut at its Mg–O bonds (see *Rod MOFs* below). After loading you can change the scale (lower it for smaller pieces), any card's style, or the Size menu to show more of the framework.
 
 **Magnets:** *all pockets* fills every magnet pocket in every print; *at joints* is the minimum for the joints inside the cage (blocks on the outside of a cage have arms pointing outwards with no partner). Glue each magnet in with the pole shown: in a framework with linkers, every node has **N** facing out and every linker **S** facing out, so a node only ever sticks to a linker. Where nodes bond directly (HKUST-1, COF-108), the two kinds of node have opposite poles.
 
@@ -136,8 +138,9 @@ Both use the default print settings (6 × 3 mm magnets), with the magnets in the
 | COF-108 | bor | small cage | 6 × TBPM (4-c, S-out) + 4 × HHTP (3-c, N-out) | none (direct) | 10 | 36 (24) |
 | COF-300 | dia | adamantane cage | 10 × TAM (4-c, N-out) | 12 × terephthalaldehyde (S-out) | 22 | 64 (48) |
 | CD-MOF-1 | cdmof | (γ-CD)₆ cube | 6 × γ-cyclodextrin (8-c, N-out) + 12 × K⁺ (4-c, S-out) | none (direct) | 18 | 96 (48) |
+| Mg-MOF-74 | mof74 | one hexagonal channel | 18 × Mg²⁺ (4-c, N-out) + 12 × dobdc⁴⁻ (8-c, S-out) | none (direct) | 30 | 168 (96) |
 
-Printed sizes (longest dimension), **generic net blocks:** Zn₄O 47 mm, Zr₆ 63 mm, Cu₂ paddlewheel 43 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 74 mm, TBPM 55 mm, TAM 69 mm, γ-cyclodextrin 87 mm, K⁺ 35 mm; the linkers are 35–41 mm long and 14 mm thick.
+Printed sizes (longest dimension), **generic net blocks:** Zn₄O 47 mm, Zr₆ 63 mm, Cu₂ paddlewheel 43 mm, Zn²⁺ 37 mm, BTC 40 mm, HHTP 74 mm, TBPM 55 mm, TAM 69 mm, γ-cyclodextrin 87 mm, K⁺ 35 mm, dobdc⁴⁻ 102 mm, Mg²⁺ 35 mm; the linkers are 35–41 mm long and 14 mm thick.
 
 **Molecular models** (9 mm per Å), size and PLA per piece:
 
@@ -151,6 +154,7 @@ Printed sizes (longest dimension), **generic net blocks:** Zn₄O 47 mm, Zr₆ 6
 | COF-108 | tetraphenylmethane core of TBPM: 71 mm, 30 g; HHTP with its boronate ester rings: 82 mm, 33 g | none |
 | COF-300 | TAM: 92 mm, 34 g | C₆H₄(CH)₂ (from terephthalaldehyde): 50 mm, 9 g |
 | CD-MOF-1 (6 mm per Å) | γ-cyclodextrin: 105 mm, 80 g; K⁺: 18 mm, 1 g | none |
+| Mg-MOF-74 | dobdc⁴⁻: 75 mm, 20 g; Mg²⁺: 19 mm, 2 g (with its CO₂: 44 mm, 5 g) | none |
 
 For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then touch, which still prints well).
 
@@ -166,6 +170,7 @@ For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then tou
 | COF-108 | CURATED 07013N3 | H. M. El-Kaderi et al., *Science* 2007, 316, 268 |
 | COF-300 | CURATED 18132N3 | T. Ma et al., *Science* 2018, 361, 48 (single-crystal X-ray diffraction) |
 | CD-MOF-1 | CSD LAJLAL | R. A. Smaldone et al., *Angew. Chem. Int. Ed.* 2010, 49, 8630 |
+| Mg-MOF-74 (and + CO₂) | COD 1517475 | W. L. Queen et al., *Chem. Sci.* 2014, 5, 4569 (CO₂-loaded Mg₂(dobdc), neutron powder diffraction at 10 K; the plain models leave the CO₂ out) |
 
 ### How to assemble each demo
 
@@ -208,6 +213,11 @@ For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then tou
 1. Make the middle band: 4 γ-CD in a ring, joined by 4 K⁺.
 2. Put a fifth γ-CD on top and join it to each of the 4 below with a K⁺ (4 K⁺).
 3. Do the same underneath with the last γ-CD and 4 K⁺. Each K⁺ keeps two arms pointing out of the cube, towards the next cubes of the framework.
+
+**Mg-MOF-74: one hexagonal channel,** one repeat (6.9 Å) long. Six short pieces of the Mg²⁺ rods sit at the corners of a hexagon, joined by the dobdc⁴⁻ walls.
+1. Make the six corners. Each corner is 3 Mg²⁺ joined to one dobdc⁴⁻ that points away from the channel (towards the next channel of the honeycomb).
+2. Join the corners into a hexagon with the other 6 dobdc⁴⁻, one per wall. Each wall dobdc⁴⁻ joins the two corners on either side of it; going round the channel, the walls sit alternately a little higher and lower, following the helices of the rods.
+3. The molecular model has two mirror-image Mg²⁺ pieces (the print list asks for 9 of each): mirror the part in the slicer for the second 9. With CO₂, every CO₂ points into the channel.
 
 ### Making your own packages
 
@@ -327,6 +337,8 @@ The builder has two modes, switched at the top of the panel:
    - **COFs:** imine C=N (also hydrazone and azine), the C–N bond of β-ketoenamines, and the B–C bond of a boron ring: a boronate ester C₂O₂B ring stays with its catechol (COF-5 gives an HHTP node with its three rings, and a C₆H₄ linker), and a boroxine B₃O₃ ring is a node of its own (COF-1, COF-102).
    - **MOFs:** each carboxylate's C–C bond, so the carboxylate stays with the metal cluster as the point of extension (MOF-5 gives a Zn₄O(CO₂)₆ SBU and a C₆H₄ linker). Also metal–N bonds of pyridyl and azolate linkers, and metal–O bonds to hydroxyl and ether oxygens (CD-MOF-1 gives K⁺ and γ-cyclodextrin blocks). Coordinated solvent (water on the metals) is left out.
    - Several bonds between the same two pieces (a K⁺ held by two oxygens of one cyclodextrin) make one connection, with a forked fitting.
+   - **Rod MOFs** (MOF-74 / CPO-27): the metal ions and carboxylates form endless chains, so no single bond cuts the metal part into finite blocks. The importer notices and cuts every metal–O bond instead: each metal ion is its own block, joined to the linkers at the bonds made in synthesis (Mg-MOF-74 gives Mg²⁺ and dobdc⁴⁻ blocks). *Magnets meet at* is then not offered.
+   - **Bound guests:** a molecule held by a single bond to the framework, such as CO₂ on an open metal site, is left out. When the CIF has one, **Size and build → Bound guests → Keep on the model** prints each one on the block it is bound to, placed as in the crystal (a partly occupied site is filled on every block).
 3. **Each piece is one copy of a building block.** A piece with three or more linkages is a node (an SBU if it holds metals); one with two is a linker. Copies with the same formula are grouped, and the most typical copy of each is used.
 4. **It finds the net** from how the nodes connect (its dimension and coordination sequences) and names it from the library, for example hcb. The model itself is always built on the crystal's own net: each block at its own position, turned as it is in the crystal.
 
@@ -341,7 +353,7 @@ In either case:
 
 - **Magnets meet in the middle of each linking bond.** Each cut bond is printed as the bond rod it is, split at its midpoint, with a magnet pocket in each half: the N and C halves of an imine, the ring C and carboxylate C halves in a MOF, or the Zn and N halves in ZIF-8. Put together, every bond length and angle in the model is the crystal's, including the bonds between blocks.
 - **Each copy is placed as it sits in the crystal.** The app finds how every copy of a block is turned relative to the printed one, matching its atoms and its bonds to its neighbours, so one printed piece fits every site.
-- **Mirror images:** if some copies in a crystal are mirror images of the printed piece (a chiral conformation), the model shows them mirrored and the import note says so; print those with the part mirrored in the slicer.
+- **Mirror images:** if some copies in a crystal are mirror images of the printed piece (a chiral conformation, or a metal ion with its bonds arranged one way or the other, as in MOF-74), the model shows them mirrored and the import note says so. The print list counts them on a line of their own; print those with the part mirrored in the slicer.
 - **A link of several bonds** between two pieces (a K⁺ held by two oxygens of one cyclodextrin in CD-MOF-1) works the same way: the magnets meet halfway between the K⁺ and the middle of its two oxygens, with a rod from each oxygen to the magnet face.
 - **Large cells:** CIFs that list the whole cell, or high-symmetry space groups, are fine (CD-MOF-1 has about 2,100 atoms per cell).
 - **Several copies** of the same node or linker in the cell may differ (an optimised structure without symmetry, or floppy side chains). The most typical copy is printed. If the copies differ by more than 0.3 Å and the net is in the library, one printed piece can't sit exactly at every site, so the blocks are fitted to the ideal net instead: each molecule is turned to fit its site as closely as possible, and its magnet fittings (a rod and a flared socket) bend by up to 20° to meet the net's edges. The note after the import says which was used.
