@@ -1001,11 +1001,15 @@ function loadJSME() {
 }
 // ---------------- 3D structure import (.mol/.sdf/.mol2/.xyz/.pdb/.cif) ----------------
 let importFor = null;
-const fileIn = Object.assign(document.createElement('input'), { type: 'file', accept: IMPORT_ACCEPT, hidden: true });
+// no accept filter on the structure inputs: on macOS another app (ChemDraw, Mercury…) can claim .cif/.mol
+// as its own file type, and the browser's picker then greys those files out. The extension is checked here.
+const fileIn = Object.assign(document.createElement('input'), { type: 'file', hidden: true });
+const hasExt = (f, list) => list.split(',').some(e => f.name.toLowerCase().endsWith(e));
 document.body.append(fileIn);
 fileIn.addEventListener('change', async () => {
   const f = fileIn.files[0];
   if (!f || !importFor) return;
+  if (!hasExt(f, IMPORT_ACCEPT)) { setWarnings([`${f.name} is not a structure file Reticublox reads (${IMPORT_ACCEPT.replaceAll(',', ' ')}).`]); return; }
   if (!rdkitReady) { setWarnings(['The chemistry toolkit is still loading — try again in a moment.']); return; }
   try {
     const imp = importStructure(await f.text(), f.name);
@@ -1017,11 +1021,13 @@ fileIn.addEventListener('change', async () => {
 });
 
 // ---------------- whole-framework import (COF CIF → net + node and linker blocks) ----------------
-const fwIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.cif', hidden: true });
+const fwIn = Object.assign(document.createElement('input'), { type: 'file', hidden: true });
 document.body.append(fwIn);
-fwIn.addEventListener('change', async () => {
-  const f = fwIn.files[0];
-  if (!f) return;
+fwIn.addEventListener('change', () => { if (fwIn.files[0]) openCifFile(fwIn.files[0]); });
+// a CIF picked in any of the Open… choices (build package, session) comes here too
+async function openCifFile(f) {
+  if (state.builder !== 'cif') { state.builder = 'cif'; state.preview = null; }
+  if (!hasExt(f, '.cif')) { state.cifError = `${f.name} is not a CIF: choose a .cif file.`; setWarnings([state.cifError]); renderWizard(); return; }
   status(`Reading ${f.name}…`);
   try {
     const text = await f.text(), joint = state.cif?.joint || 'bond', guests = state.cif?.guests || 'drop';
@@ -1033,9 +1039,11 @@ fwIn.addEventListener('change', async () => {
     previewCif(0);
   } catch (e) { state.cifError = `Could not read ${f.name}: ${e.message}`; }
   status(rdkitReady ? 'Ready' : 'Loading chemistry toolkit…');
-  setWarnings([]);
+  setWarnings(state.cifError ? [state.cifError] : []); // (the CIF panel's own copy is hidden in simple view once a CIF is loaded)
   save(); renderWizard();
-});
+}
+
+const parseJsonFile = (text, what) => { try { return JSON.parse(text); } catch { throw new Error(`this isn't a Reticublox ${what} (.json). To read a crystal structure, use Start from a CIF → Choose a CIF…, or Import 3D structure for a single molecule.`); } };
 
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
@@ -1166,11 +1174,12 @@ function syncRepsSelect() {
   if (opt) { opt.textContent = has ? (state.asm.unit.label || 'Demo unit') : ''; opt.hidden = !has; }
   if (state.asm) sel.value = String(state.asm.reps);
 }
-const pkgIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true });
+const pkgIn = Object.assign(document.createElement('input'), { type: 'file', hidden: true }); // .json, or a .cif (no accept filter: see fileIn)
 document.body.append(pkgIn);
 pkgIn.addEventListener('change', async () => {
   const f = pkgIn.files[0]; if (!f) return;
-  try { await loadPackage(JSON.parse(await f.text())); }
+  if (hasExt(f, '.cif')) return openCifFile(f);
+  try { await loadPackage(parseJsonFile(await f.text(), 'build package')); }
   catch (e) { status('Ready'); setWarnings([`Could not load ${f.name}: ${e.message}`]); }
 });
 
@@ -2700,7 +2709,8 @@ const sessIn = Object.assign(document.createElement('input'), { type: 'file', ac
 document.body.append(sessIn);
 sessIn.addEventListener('change', async () => {
   const f = sessIn.files[0]; if (!f) return;
-  try { status('Opening session…'); await openSession(JSON.parse(await f.text())); }
+  if (hasExt(f, '.cif')) return openCifFile(f);
+  try { status('Opening session…'); await openSession(parseJsonFile(await f.text(), 'session')); }
   catch (e) { status('Ready'); setWarnings([`Could not open ${f.name}: ${e.message}`]); }
 });
 {
