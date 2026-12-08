@@ -1434,10 +1434,12 @@ function assemble(netKey, mode, specs, crystalScale = null) {
   const prev = state.asm;
   if (selSlot) state.selected = selSlot === 'edge' ? linker : nodes[selSlot] ?? null;
   if (!state.parts.some(p => p.id === state.selected)) state.selected = null;
-  state.asm = { net: netKey, nodes, linker, partSlot, ...(fit ? { fit } : {}), ...(stack ? { stack: stack.plan } : {}), reps: an.dim === 2 ? 3 : (an.vertsPerCell > 20 ? 1 : 2), ...(crystalScale ? { k: crystalScale } : {}) };
+  state.asm = { net: netKey, nodes, linker, partSlot, ...(fit ? { fit } : {}), ...(stack ? { stack: stack.plan } : {}), reps: 1 /* 1 cell to start, which builds fastest; Size shows more */, ...(crystalScale ? { k: crystalScale } : {}), ...(netKey === 'cif' ? { cifFile: state.cif?.file } : {}) };
+  // every CIF builds on the net 'cif', so a rebuild is the same model only if it is the same CIF
+  const same = prev && prev.net === netKey && (netKey !== 'cif' || prev.cifFile === state.asm.cifFile);
   if (prev?.fuse) state.asm.fuse = prev.fuse; // the Simplify prints choice stays
-  if (prev && prev.net === netKey && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
-  if (prev && prev.net === netKey && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
+  if (same && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
+  if (same && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
   else undoStack = [];
   syncRepsSelect();
   state.preview = null;
@@ -1628,7 +1630,7 @@ function printList(separate = false) {
   if (!a) return null;
   if (!separate && fusePlanNow) return fusePlanNow.list;
   const an = net(a.net);
-  const patch = buildPatch(an, a.reps || 2, a.edits, a.reps === 0 ? a.unit : null);
+  const patch = buildPatch(an, a.reps || 1, a.edits, a.reps === 0 ? a.unit : null);
   const st = an.dim === 2 && a.stack ? a.stack : null;
   const layers = st ? st.layers : 1, nP = st ? st.parities.length : 1;
   const part = id => state.parts.find(p => p.id === id);
@@ -1646,7 +1648,7 @@ function printList(separate = false) {
     if (a.linker) patch.edges.forEach(([pa, pb], n) => { const id = edgeLinker(a, an, patch, n); add((st && st.linkVar[`${id}@${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || id, 'S'); });
   }
   const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol) || x.mirror - y.mirror);
-  const reps = a.reps || 2;
+  const reps = a.reps || 1;
   return {
     rows: list,
     prints: list.reduce((n, r) => n + r.count, 0),
@@ -1733,7 +1735,7 @@ function showAssembly() {
     const p = part(id); if (!p) return nodeLook[label];
     return (variantLook[id] ??= { ...nodeLook[label], partId: id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) });
   };
-  const patch = buildPatch(an, a.reps || 2, a.edits, a.reps === 0 ? a.unit : null);
+  const patch = buildPatch(an, a.reps || 1, a.edits, a.reps === 0 ? a.unit : null);
   if (!Object.keys(nodeLook).length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
   const linkLen = lp ? reach(lp.spec.arms[0]) + reach(lp.spec.arms[1]) : 0;
   // a crystal net is in Å, scaled as a whole; a library net has unit edges, scaled by the arm lengths
