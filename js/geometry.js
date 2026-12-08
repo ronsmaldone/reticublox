@@ -389,6 +389,64 @@ export function buildFusedColorBodies(members, P, colorOf, { seal = false } = {}
   });
   return [...byColor.values()].map(g => { const solid = Manifold.union(g.solids); g.solids.forEach(x => x.delete()); return { color: g.color, keys: g.keys, solid }; });
 }
+/**
+ * Colour each triangle of a fused mesh by the atom it belongs to (for display, e.g. a model for slides):
+ * the atom whose power cell holds the triangle's centre, if the centre is on that atom's sphere or on one
+ * of its bonds (half of each bond goes to each atom, as in buildColorBodies); everything else (magnet
+ * fittings, generic blocks) gets otherColor(memberIndex) of the block it is in. With colorOfEl null every
+ * triangle gets its block's colour.
+ * mesh: Manifold MeshGL of the solid made by buildFused(members, …) (before any move or scale).
+ * Returns { palette: ['#rrggbb'…], triColor: Uint16Array (palette index per triangle) }.
+ */
+export function colorTrianglesByAtom(mesh, members, P, colorOfEl, otherColor) {
+  const tol = 0.6, rodR = P.rodRadius;
+  const atoms = []; // { p, r, col, segs: [[A, B]…] }
+  // which block a point is in: nearest centre, less the block's own reach (so a joint between two blocks
+  // is where their arms meet)
+  const centers = members.map(m => ({ p: m.at, reach: m.spec.arms.length ? m.spec.arms.reduce((s, a) => s + v3.len(armTip(a)), 0) / m.spec.arms.length : 0 }));
+  if (colorOfEl) members.forEach(m => {
+    const model = m.spec.model; if (!model) return;
+    const w = p => [0, 1, 2].map(r => m.R[r][0] * p[0] + m.R[r][1] * p[1] + m.R[r][2] * p[2] + m.at[r]);
+    const rad = atomRadii(model, P), base = atoms.length;
+    model.atoms.forEach((a, i) => atoms.push({ p: w(a.p), r: rad[i], col: colorOfEl(a.el), segs: [] }));
+    for (const [i, j] of model.bonds) { const A = atoms[base + i].p, B = atoms[base + j].p; atoms[base + i].segs.push([A, B]); atoms[base + j].segs.push([B, A]); }
+    m.spec.arms.forEach((arm, k) => { // a cut bond reaches from its atom(s) to the joint and a little past it
+      if (!arm.bond) return;
+      const tip = w(armTip(arm, arm.length + 1));
+      [].concat(model.fittings[k]).forEach(i => atoms[base + i].segs.push([atoms[base + i].p, tip]));
+    });
+  });
+  const palette = [], pi = c => { let k = palette.indexOf(c); if (k < 0) { k = palette.length; palette.push(c); } return k; };
+  const vp = mesh.vertProperties, np = mesh.numProp, tv = mesh.triVerts, nTri = tv.length / 3;
+  const triColor = new Uint16Array(nTri);
+  const cell = 12, grid = new Map(), keyOf = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  atoms.forEach((a, i) => { const k = keyOf(...a.p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  const segDist2 = (c, A, B) => {
+    const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e = [c[0] - A[0], c[1] - A[1], c[2] - A[2]];
+    const t = Math.max(0, Math.min(1, (d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / ((d[0] ** 2 + d[1] ** 2 + d[2] ** 2) || 1)));
+    return (e[0] - t * d[0]) ** 2 + (e[1] - t * d[1]) ** 2 + (e[2] - t * d[2]) ** 2;
+  };
+  const otherCol = new Map();
+  for (let t = 0; t < nTri; t++) {
+    const c = [0, 0, 0];
+    for (let k = 0; k < 3; k++) { const v = tv[t * 3 + k] * np; c[0] += vp[v] / 3; c[1] += vp[v + 1] / 3; c[2] += vp[v + 2] / 3; }
+    const gx = Math.floor(c[0] / cell), gy = Math.floor(c[1] / cell), gz = Math.floor(c[2] / cell);
+    let best = -1, bestPow = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const l = grid.get(`${gx + dx},${gy + dy},${gz + dz}`); if (!l) continue;
+      for (const i of l) { const a = atoms[i], pw = (c[0] - a.p[0]) ** 2 + (c[1] - a.p[1]) ** 2 + (c[2] - a.p[2]) ** 2 - a.r * a.r; if (pw < bestPow) { bestPow = pw; best = i; } }
+    }
+    const a = atoms[best];
+    if (a && (bestPow + a.r * a.r <= (a.r + tol) ** 2 || a.segs.some(([A, B]) => segDist2(c, A, B) <= (rodR + tol) ** 2))) { triColor[t] = pi(a.col); continue; }
+    // not an atom or bond: the colour of the block it is in (nearest block centre)
+    let mi = 0, md = Infinity;
+    centers.forEach(({ p, reach }, i) => { const d = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) - reach; if (d < md) { md = d; mi = i; } });
+    if (!otherCol.has(mi)) otherCol.set(mi, pi(otherColor(mi)));
+    triColor[t] = otherCol.get(mi);
+  }
+  return { palette, triColor };
+}
+
 /** Sit a solid on the build plate (z = 0), centred on the origin. */
 export function onPlate(solid) {
   const b = solid.boundingBox();
