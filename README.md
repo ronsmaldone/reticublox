@@ -221,7 +221,7 @@ For a smaller desk model, lower *Model scale* to 6–7 mm per Å (atoms then tou
 
 ### Making your own packages
 
-**Save…** next to *Demo model* saves the current Build-from-scratch model as a `.reticublox.json` package: the net, each block (preset molecule, SBU, or generic settings), the scale, the unit or number of cells, block edits and layer stacking. **Open…** loads one. To make a demo unit like the ones above, pick a net, set up the blocks, and edit the model down to one cage with **✎ Edit blocks** before saving.
+**Save…** next to *Demo model* saves the current Build-from-scratch model as a `.reticublox.json` package: the net, each block (preset molecule, SBU, or generic settings), the scale, the unit or number of cells, block edits and layer stacking. **📂 Open Reticublox session…** loads one (or a saved session), and **📂 Open CIF…** starts a model from a crystal structure. To make a demo unit like the ones above, pick a net, set up the blocks, and edit the model down to one cage with **✎ Edit blocks** before saving.
 
 A package lists blocks by name, so it stays small and readable. A molecular-model package instead names a CIF (`"builder": "cif", "cif": "cifs/mof5.cif"`) or holds its text (`"cifText"`), with the scale and the unit. A generic package looks like this:
 

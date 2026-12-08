@@ -793,7 +793,7 @@ $('#wizard').addEventListener('click', e => {
     case 'gshape': { const g = slot(key).generic; if (g.shape !== v && key !== 'edge') g.arm = null; g.shape = v; previewSlot(key); break; } // each node style has its own default size
     case 'clearconns': { const s = slot(key); if (s.mol) { s.mol.conns = []; s.mol.group = 'manual'; } previewSlot(key); break; }
     case 'import': importFor = key; fileIn.value = ''; fileIn.click(); return;
-    case 'pkgopen': pkgIn.value = ''; pkgIn.click(); return;
+    case 'sessopen': sessIn.value = ''; sessIn.click(); return;
     case 'pkgsave': {
       askText('Name for this build package:', `${W.net} model`).then(name => {
         if (name) downloadBlob(new Blob([JSON.stringify(makePackage(name), null, 2)], { type: 'application/json' }), `${safeName(name)}.reticublox.json`);
@@ -1043,13 +1043,14 @@ async function openCifFile(f) {
   save(); renderWizard();
 }
 
-const parseJsonFile = (text, what) => { try { return JSON.parse(text); } catch { throw new Error(`this isn't a Reticublox ${what} (.json). To read a crystal structure, use Start from a CIF → Choose a CIF…, or Import 3D structure for a single molecule.`); } };
+const parseJsonFile = (text, what) => { try { return JSON.parse(text); } catch { throw new Error(`this isn't a Reticublox ${what} (.json). To read a crystal structure, use 📂 Open CIF…, or Import 3D structure for a single molecule.`); } };
 
 function builderSwitch() {
   const b = (v, l) => `<button data-act="builder" data-v="${v}" class="${state.builder === v ? 'on' : ''}">${l}</button>`;
   return `<div class="seg builder adv">${b('scratch', 'Build from scratch')}${b('cif', 'Start from a CIF')}</div>
     <div class="demobar"><label>Demo model <select data-act="demo"><option value="">Choose…</option>${demoList.map(d => `<optgroup label="${esc(d.name)}"><option value="${esc(d.file)}">Generic net blocks</option>${d.cif ? `<option value="${esc(d.cif)}">Molecular model from the crystal structure</option>` : ''}${(d.more || []).map(m => `<option value="${esc(m.file)}">${esc(m.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
-      <button class="ghost small adv" data-act="pkgopen" title="Load a build package (.json)">Open…</button>
+      <button class="ghost small" data-act="cifopen" title="Model a framework from its crystal structure (.cif)">📂 Open CIF…</button>
+      <button class="ghost small" data-act="sessopen" title="Open a saved Reticublox session (.reticublox-session.json) or build package (.json)">📂 Open Reticublox session…</button>
       <button class="ghost small adv" data-act="pkgsave" title="Save this build as a package (.json) to share or load later" ${state.builder === 'scratch' && W.net ? '' : 'disabled'}>Save…</button></div>
     ${state.builder === 'cif' ? `<div class="simplecif simple-only">This model was built from a crystal structure (CIF). Its settings are below.<br><button class="ghost small" data-act="builder" data-v="scratch">← Back to the step-by-step builder</button></div>` : ''}`;
 }
@@ -1174,14 +1175,6 @@ function syncRepsSelect() {
   if (opt) { opt.textContent = has ? (state.asm.unit.label || 'Demo unit') : ''; opt.hidden = !has; }
   if (state.asm) sel.value = String(state.asm.reps);
 }
-const pkgIn = Object.assign(document.createElement('input'), { type: 'file', hidden: true }); // .json, or a .cif (no accept filter: see fileIn)
-document.body.append(pkgIn);
-pkgIn.addEventListener('change', async () => {
-  const f = pkgIn.files[0]; if (!f) return;
-  if (hasExt(f, '.cif')) return openCifFile(f);
-  try { await loadPackage(parseJsonFile(await f.text(), 'build package')); }
-  catch (e) { status('Ready'); setWarnings([`Could not load ${f.name}: ${e.message}`]); }
-});
 
 // Each block of an imported framework: its molecule exactly as computed, connection points at the
 // cut linkage bonds (the * atoms), fittings along the crystal's own bond directions.
@@ -2707,7 +2700,7 @@ async function openSession(sess) {
   autoLast = ''; window.onbeforeunload = null;
   location.reload();
 }
-const sessIn = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true });
+const sessIn = Object.assign(document.createElement('input'), { type: 'file', hidden: true }); // a session or package (.json), or a .cif (no accept filter: see fileIn)
 document.body.append(sessIn);
 sessIn.addEventListener('change', async () => {
   const f = sessIn.files[0]; if (!f) return;
