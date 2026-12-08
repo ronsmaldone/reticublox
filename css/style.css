@@ -286,3 +286,5 @@ body > header { flex-wrap: wrap; row-gap: 8px; column-gap: 12px; }
 .seg button { white-space: nowrap; }
 @media (max-width: 1000px) { .brand small { display: none; } }
 #bom .tag { white-space: nowrap; }
+.singlebox { display: inline-flex; align-items: center; gap: 4px; }
+.singlebox select { width: auto; margin: 0; }

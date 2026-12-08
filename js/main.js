@@ -4,7 +4,7 @@
 // topology), Molecule (preset / SMILES / drawn) or SBU (metal cluster, MOFs only).
 import { NETS, analyseNet, buildPatch, describeGeometry, GEOMETRIES, v3 } from './nets.js';
 import {
-  initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
+  initManifold, DEFAULT_PRINT, buildSolid, solidToMesh, solidToSTL, meshToSTL, checkSpec, armTip, sphereRadius, straightRadius,
   makeNodeSpec, makeLinkerSpec, effectiveFlareRadius, atomRadii, MODEL_STYLES, modelStyle, buildColorBodies, elementColor, FITTING_COLOR, stackPosts,
   buildFused, buildFusedColorBodies, fusedArms, fusedPairs, freeFuseCache,
 } from './geometry.js';
@@ -2029,9 +2029,18 @@ $('#fuseBox')?.addEventListener('click', async e => {
 // ---------------- Single print: the whole model on screen as one STL ----------------
 // Every block placed as in the assembled model, every joint fused, open ends sealed (no magnets) and stacked
 // layers joined through their posts: one solid to print (big 3D models need supports).
+// Sizes: the scale of the print, with the smoothness (segments round an atom or rod) matched to it, so a
+// curve is within about 0.03 mm of a true circle at every size and small prints make small files.
+const SINGLE_SIZES = {
+  small: { s: 0.25, seg: 16, label: 'Small (¼ size)' },
+  medium: { s: 0.5, seg: 24, label: 'Medium (½ size)' },
+  full: { s: 1, seg: 32, label: 'Full (as the magnet parts)' },
+  presentation: { s: 1.5, seg: 48, label: 'Presentation (1.5×)' },
+};
 async function exportSingle() {
   const a = state.asm; if (!a) return;
-  status('Building the single print…');
+  const Z = SINGLE_SIZES[$('#singleSize').value] || SINGLE_SIZES.full;
+  status(`Building the single print (${Z.label.split(' (')[0].toLowerCase()})…`);
   await new Promise(r => setTimeout(r, 30));
   try {
     if (state.view !== 'assembly') { state.view = 'assembly'; renderParts(); redrawKeep(); } // the model on screen
@@ -2043,22 +2052,27 @@ async function exportSingle() {
     const part = id => state.parts.find(p => p.id === id);
     const members = poses.filter(b => b.pose && part(b.partId)).map(b => ({ spec: part(b.partId).spec, key: b.partId, at: b.pose.at, R: b.pose.R }));
     const left = poses.length - members.length;
-    const solid = buildFused(members, state.P, { seal: true, joinPosts: true });
-    const pieces = solid.decompose(), nPieces = pieces.length; pieces.forEach(x => x.delete());
+    const P = { ...state.P, segments: Math.min(state.P.segments, Z.seg), minSphereSegments: Z.seg };
+    const fusedSolid = buildFused(members, P, { seal: true, joinPosts: true });
+    const solid = Z.s === 1 ? fusedSolid : fusedSolid.scale(Z.s); if (solid !== fusedSolid) fusedSolid.delete();
     const b = solid.boundingBox(), out = solid.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]); solid.delete();
-    const m = solidToMesh(out); out.delete();
-    const size = [0, 1, 2].map(c => b.max[c] - b.min[c]);
-    const name = a.net === 'cif' && state.cif ? state.cif.name : a.title || a.net.replace('_t', '');
-    downloadBlob(new Blob([meshToSTL(m.positions, `${name} single print`)], { type: 'model/stl' }), `${safeName(name).replace(/^_+|_+$/g, '')}_single_print.stl`);
-    status(`Single print: ${size.map(x => fmt(x, 0)).join(' × ')} mm, ≈${fmt(m.volume / 1000 * 1.24, 0)} g PLA`);
-    const notes = [`Single print saved: ${members.length} blocks as one solid, ${size.map(x => fmt(x, 0)).join(' × ')} mm, about ${fmt(m.volume / 1000 * 1.24, 0)} g of PLA. No magnets. ${net(a.net).dim === 3 || size[2] > 30 ? 'Print it with supports (tree supports work well).' : ''}`];
-    if (Math.max(...size) > 250) notes.push('⚠ It is over 250 mm: bigger than most print beds. Use a smaller size or scale, or Simplify prints to cut it into pieces.');
+    const volume = out.volume(), name = a.net === 'cif' && state.cif ? state.cif.name : a.title || a.net.replace('_t', '');
+    const { stl, pieces: nPieces } = solidToSTL(out, `${name} single print`); out.delete();
+    const size = [0, 1, 2].map(c => b.max[c] - b.min[c]), tag = Z.s === 1 ? '' : `_${$('#singleSize').value}`;
+    downloadBlob(new Blob([stl], { type: 'model/stl' }), `${safeName(name).replace(/^_+|_+$/g, '')}_single_print${tag}.stl`);
+    const mb = stl.byteLength / 1048576;
+    status(`Single print: ${size.map(x => fmt(x, 0)).join(' × ')} mm, ≈${fmt(volume / 1000 * 1.24, 0)} g PLA, ${fmt(mb, mb < 10 ? 1 : 0)} MB`);
+    const notes = [`Single print saved (${Z.label}): ${members.length} blocks as one solid, ${size.map(x => fmt(x, 0)).join(' × ')} mm, about ${fmt(volume / 1000 * 1.24, 0)} g of PLA, ${fmt(mb, mb < 10 ? 1 : 0)} MB. No magnets. ${net(a.net).dim === 3 || size[2] > 30 ? 'Print it with supports (tree supports work well).' : ''}`];
+    if (Z.s < 1 && state.P.rodRadius * Z.s < 1.5) notes.push(`⚠ At this size the bonds are ${fmt(2 * state.P.rodRadius * Z.s, 1)} mm thick: print slowly, or choose a bigger size.`);
+    if (Math.max(...size) > 250) notes.push('⚠ It is over 250 mm: bigger than most print beds. Choose a smaller size next to Single print, or Simplify prints to cut it into pieces.');
     if (nPieces > 1) notes.push(`⚠ The file has ${nPieces} separate pieces: parts of the model on screen don't touch (for example after editing, or layers without stacking posts).`);
     if (left) notes.push(`${left} block${left > 1 ? 's' : ''} could not be placed exactly and ${left > 1 ? 'are' : 'is'} left out.`);
     setWarnings(notes);
   } catch (e) { console.error(e); status('Ready'); setWarnings([`Could not build the single print: ${e.message}`]); }
 }
 $('#dlSingle').addEventListener('click', exportSingle);
+$('#singleSize').value = store.get('singleSize', 'full');
+$('#singleSize').addEventListener('change', e => store.set('singleSize', e.target.value));
 // =====================================================================
 //  Editing the assembled model: remove blocks, add blocks at open sites
 // =====================================================================

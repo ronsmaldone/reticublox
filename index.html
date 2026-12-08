@@ -66,7 +66,7 @@
       <ul id="partsList" class="parts"></ul>
       <div class="row">
         <button id="dlAll" class="primary">Download all (ZIP)</button>
-        <button id="dlSingle" class="ghost" title="The whole model on screen as one STL file: a single solid print, with no magnets">Single print (STL)</button>
+        <span class="singlebox"><button id="dlSingle" class="ghost" title="The whole model on screen as one STL file: a single solid print, with no magnets">Single print (STL)</button><select id="singleSize" aria-label="Single print size" title="Size of the single print: smaller sizes also make smaller files"><option value="small">Small ¼</option><option value="medium">Medium ½</option><option value="full">Full</option><option value="presentation">Presentation 1.5×</option></select></span>
         <button id="clearParts" class="ghost">Clear</button>
       </div>
       <div id="bom" class="info"></div>

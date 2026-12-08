@@ -164,7 +164,7 @@ export function buildSolid(spec, P, { inPlace = false } = {}) {
   if (spec.model) return finish(buildModelParts(spec, P, parts, seg, flareR), spec, P, pocketR, pocketH, seg, inPlace);
   if (spec.shape === 'sphere') {
     // one ball, flattened where each magnet sits so a linker end seats flush
-    let ball = Manifold.sphere(sphereRadius(spec, P), Math.max(seg, 64));
+    let ball = Manifold.sphere(sphereRadius(spec, P), Math.max(seg, P.minSphereSegments ?? 64));
     for (const a of spec.arms) { const t = ball.trimByPlane(v3.mul(a.dir, -1), -a.length); ball.delete(); ball = t; }
     return finish([ball], spec, P, pocketR, pocketH, seg, inPlace);
   }
@@ -191,7 +191,7 @@ export function buildSolid(spec, P, { inPlace = false } = {}) {
 function buildModelParts(spec, P, parts, seg, flareR) {
   const { Manifold } = wasm;
   const { atoms, bonds } = spec.model, rad = atomRadii(spec.model, P);
-  const aseg = Math.max(24, Math.round(seg * (modelStyle(P) === 'spacefill' ? 1 : 0.75)));
+  const aseg = Math.max(Math.min(24, seg), Math.round(seg * (modelStyle(P) === 'spacefill' ? 1 : 0.75)));
   atoms.forEach((a, i) => parts.push(Manifold.sphere(rad[i], aseg).translate(a.p)));
   for (const [i, j] of bonds) {
     const d = v3.sub(atoms[j].p, atoms[i].p);
@@ -518,6 +518,29 @@ export function solidToMesh(solid) {
 }
 
 /** Binary STL from a flat triangle position array. */
+/** Binary STL straight from a Manifold solid (no copies of the mesh beyond the file itself). */
+export function solidToSTL(solid, name = 'reticublox') {
+  const m = solid.getMesh(), np = m.numProp, tv = m.triVerts, vp = m.vertProperties, nTri = tv.length / 3;
+  const buf = new ArrayBuffer(84 + nTri * 50), dv = new DataView(buf);
+  const header = `Reticublox ${name}`.slice(0, 79);
+  for (let i = 0; i < header.length; i++) dv.setUint8(i, header.charCodeAt(i));
+  dv.setUint32(80, nTri, true);
+  let o = 84;
+  const P = [0, 0, 0].map(() => [0, 0, 0]);
+  for (let t = 0; t < nTri; t++) {
+    for (let k = 0; k < 3; k++) { const v = tv[t * 3 + k] * np; P[k][0] = vp[v]; P[k][1] = vp[v + 1]; P[k][2] = vp[v + 2]; }
+    const n = v3.norm(v3.cross(v3.sub(P[1], P[0]), v3.sub(P[2], P[0])));
+    for (const x of [n, ...P]) { dv.setFloat32(o, x[0], true); dv.setFloat32(o + 4, x[1], true); dv.setFloat32(o + 8, x[2], true); o += 12; }
+    dv.setUint16(o, 0, true); o += 2;
+  }
+  // count the separate pieces (union-find over shared vertices), cheaper than decompose()
+  const parent = new Int32Array(vp.length / np).map((_, i) => i);
+  const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  for (let t = 0; t < nTri; t++) { const a = find(tv[t * 3]); for (let k = 1; k < 3; k++) { const b = find(tv[t * 3 + k]); if (a !== b) parent[b] = a; } }
+  const roots = new Set(); for (let t = 0; t < nTri; t++) roots.add(find(tv[t * 3]));
+  return { stl: buf, triangles: nTri, pieces: roots.size };
+}
+
 export function meshToSTL(positions, name = 'reticublox') {
   const nTri = positions.length / 9;
   const buf = new ArrayBuffer(84 + nTri * 50);
