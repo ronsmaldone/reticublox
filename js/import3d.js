@@ -7,6 +7,7 @@
 //                 Metals are left out, so a MOF CIF falls apart into its organic linkers.
 import { v3, NETS, analyseNet, describeGeometry } from './nets.js';
 import { fitRotation, rotBetween, axisAngle, apply, mulM } from './rot.js';
+import { SPACE_GROUPS, SG_ALIASES } from './spacegroups.js';
 
 export const IMPORT_ACCEPT = '.mol,.sdf,.sd,.mol2,.xyz,.pdb,.ent,.cif';
 
@@ -202,20 +203,29 @@ function parseCIFCell(text) {
   if (cell.some(isNaN)) throw new Error('This CIF has no unit cell (_cell_length_a/b/c).');
   const M = cellMatrix(cell, angle);
   const loopWith = name => loops.find(l => l.names.includes(name));
+  const notes = [];
   const symL = loopWith('_symmetry_equiv_pos_as_xyz') || loopWith('_space_group_symop_operation_xyz');
   const symCol = symL ? symL.names.findIndex(n => /as_xyz|operation_xyz/.test(n)) : -1;
-  const ops = (symL ? symL.rows.map(r => r[symCol]) : ['x,y,z']).map(parseSymop);
+  const ops = (symL ? symL.rows.map(r => r[symCol]) : symopsFromName(tags, notes)).map(parseSymop);
   const at = loopWith('_atom_site_fract_x');
   if (!at) throw new Error('This CIF has no fractional atom coordinates (_atom_site_fract_x).');
   const col = n => at.names.indexOf(n);
-  const [cx, cy, cz, cl, ct, co] = ['_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_label', '_atom_site_type_symbol', '_atom_site_occupancy'].map(col);
-  const notes = [];
+  const [cx, cy, cz, cl, ct, co, cg] = ['_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_label', '_atom_site_type_symbol', '_atom_site_occupancy', '_atom_site_disorder_group'].map(col);
+  // disorder groups (alternative positions of the same atoms): keep the first, leave out the others
+  const groups = cg >= 0 ? [...new Set(at.rows.map(r => r[cg]).filter(g => /^\d+$/.test(g) && +g > 0))].map(Number).sort((a, b) => a - b) : [];
+  const otherGroup = r => groups.length > 1 && /^\d+$/.test(r[cg]) && +r[cg] > 0 && +r[cg] !== groups[0];
+  let otherAlt = 0;
+  // in the alternative kept, an atom's occupancy is that alternative's share (0.49 for a μ₃-O split
+  // 49:51): judge it against the alternative's own atoms, not against 1
+  const inGroup = r => groups.length && /^\d+$/.test(r[cg]) && +r[cg] === groups[0];
+  const groupMax = co >= 0 ? Math.max(0, ...at.rows.filter(inGroup).map(r => num(r[co])).filter(x => !isNaN(x))) : 1;
   // unique atoms in the cell (fractional, wrapped to [0,1))
   const cellAtoms = [];
   let lowOcc = 0;
   const grid = cellGrid(M, 1.0); // finds symmetry copies landing on an atom already there
   for (const r of at.rows) {
-    if (co >= 0 && num(r[co]) < 0.5) { lowOcc++; continue; } // minor disorder component
+    if (otherGroup(r)) { otherAlt++; continue; } // another disorder alternative
+    if (co >= 0 && num(r[co]) < (inGroup(r) ? 0.5 * groupMax : 0.5)) { lowOcc++; continue; } // minor disorder component
     const el = elOf(ct >= 0 && r[ct] !== '?' && r[ct] !== '.' ? r[ct] : r[cl]);
     const f0 = [num(r[cx]), num(r[cy]), num(r[cz])];
     for (const op of ops) {
@@ -225,6 +235,7 @@ function parseCIFCell(text) {
       cellAtoms.push({ el, f });
     }
   }
+  if (otherAlt) notes.push(`Disordered structure: alternative ${groups[0]} used, the other alternative position${otherAlt > 1 ? 's' : ''} (${otherAlt} site${otherAlt > 1 ? 's' : ''}) left out.`);
   if (lowOcc) notes.push(`${lowOcc} disordered site${lowOcc > 1 ? 's' : ''} with occupancy < 0.5 skipped.`);
   return { cellAtoms, M, notes, tags };
 }
@@ -257,6 +268,25 @@ function readCIFOrganic(cellAtoms, M, notes, tags) {
 
 const INFINITE = 'This CIF is an endless covalent network (a COF), so there is no single molecule to cut out. Switch to “Start from a CIF” at the top of the builder: it splits the framework into its nodes and linkers and finds the net. Or export one building block as .mol or .xyz.';
 
+/**
+ * Symmetry operations from the space-group name, for a CIF that gives the name but no list of operations
+ * (Rietveld refinements often do). Standard settings only (origin choice 2, hexagonal axes for R).
+ */
+function symopsFromName(tags, notes) {
+  const raw = tags['_symmetry_space_group_name_h-m'] ?? tags['_space_group_name_h-m_alt'] ?? tags['_space_group_name_h-m'] ?? '';
+  const name = String(raw).replace(/^['"]|['"]$/g, '').replace(/\s+/g, '').replace(/:(h|r|1|2|s|z)$/i, '').replace(/\((\d)\)/g, '$1');
+  const num = parseInt(tags['_space_group_it_number'] ?? tags['_symmetry_int_tables_number'], 10);
+  let key = name && (SG_ALIASES[name] || (SPACE_GROUPS[name] ? name : Object.keys(SPACE_GROUPS).find(k => k.toLowerCase() === name.toLowerCase())));
+  if (!key && num) { const byNum = Object.keys(SPACE_GROUPS).filter(k => SPACE_GROUPS[k].n === num); if (byNum.length === 1) key = byNum[0]; }
+  if (!key) {
+    if (!name && !num || name === 'P1' || num === 1) { notes.push('No symmetry operations in this CIF: read as P1 (the atoms listed are the whole cell).'); return ['x,y,z']; }
+    throw new Error(`This CIF gives its space group (${name || 'No. ' + num}) but no list of symmetry operations, and Reticublox doesn't have that group's operations. Save the CIF again with its symmetry operations (most programs do), or as P1 with the whole cell.`);
+  }
+  const g = SPACE_GROUPS[key], base = g.ops.split(';');
+  const shift = (op, c) => op.split(',').map((e, i) => (c[i] ? `${e}+${c[i]}` : e)).join(',');
+  notes.push(`No symmetry operations in this CIF: the ${g.ops.split(';').length * (1 + (g.cen?.length || 0))} operations of ${key} (No. ${g.n}, standard setting) used.`);
+  return [[0, 0, 0], ...(g.cen || [])].flatMap(c => base.map(op => shift(op, c)));
+}
 function tokenizeCIF(text) {
   const out = [];
   const L = text.replace(/\r/g, '').split('\n');

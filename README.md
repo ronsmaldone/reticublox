@@ -313,7 +313,7 @@ SMILES and drawings are flat, so molecules that are really twisted come out flat
 | `.mol`, `.sdf` | Atoms, bonds and bond orders (the first molecule in the file). This is the most reliable format. |
 | `.mol2` | Atoms, bonds and bond orders. |
 | `.xyz`, `.pdb` | Atoms only. Bonds are found from the distances between atoms, and bond orders from the bond lengths and angles. Hydrogens are optional. |
-| `.cif` | The atoms are expanded by the space-group symmetry and molecules are rebuilt across the cell edges. Bonds are then found as for `.xyz`. Disordered sites with occupancy below 0.5 are skipped. |
+| `.cif` | The atoms are expanded by the space-group symmetry and molecules are rebuilt across the cell edges. Bonds are then found as for `.xyz`. If the CIF has no list of symmetry operations, they are taken from its space-group name (standard setting). Where a disordered structure is split into alternatives (disorder groups), the first alternative is used. Other disordered sites with occupancy below 0.5 are skipped. |
 
 - **The real 3D shape is kept,** including twisted rings and true bond angles.
   - **Match the net** turns the whole molecule onto its site without bending it. If its connection points don't quite match the net, the magnet fittings bend instead, and the card shows by how much.
