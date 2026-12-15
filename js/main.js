@@ -1138,7 +1138,8 @@ async function loadCifPackage(pkg, base) {
 }
 function finishPackage(pkg) {
   if (!state.asm) throw new Error('The model could not be built: see the messages under the 3D view.');
-  if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; } else if (pkg.reps) state.asm.reps = pkg.reps;
+  if (pkg.unit) { state.asm.unit = pkg.unit; state.asm.reps = 0; if (pkg.cages > 1) state.asm.cages = pkg.cages; } else if (pkg.reps) state.asm.reps = pkg.reps;
+  if (pkg.grid && !pkg.unit) state.asm.grid = pkg.grid;
   state.asm.edits = pkg.edits || null;
   if (pkg.fuse) state.asm.fuse = pkg.fuse;
   if (pkg.name) state.asm.title = pkg.name.split(' — ')[0]; // shown in Session ▸ history
@@ -1161,19 +1162,33 @@ function makePackage(name) {
   return {
     format: 'reticublox-package', version: 1, name, cls: W.cls, dim: W.dim, net: W.net, mode: W.mode, scale: W.scale, joint: W.joint || 'bond', slots,
     ...(NETS[W.net]?.rcsr ? { netDef: NETS[W.net] } : {}),
-    ...(a?.reps === 0 && a.unit ? { unit: a.unit } : a ? { reps: a.reps } : {}),
+    ...(a?.reps === 0 && a.unit ? { unit: a.unit, ...(a.cages > 1 ? { cages: a.cages } : {}) } : a ? { reps: a.reps, ...(a.grid ? { grid: a.grid } : {}) } : {}),
     ...(a?.edits && editCount() ? { edits: a.edits } : {}),
     ...(state.stack.on && W.dim === 2 ? { stack: { ...state.stack } } : {}),
     ...(a?.fuse ? { fuse: a.fuse } : {}),
   };
 }
-/** The Size menu offers the demo unit when the model has one. */
+/**
+ * The Size menu: the demo's cage (if it has one), 1–4 cells, and in Advanced several cages
+ * (2, 3, 4, 6, 8, grown side by side) or any a × b × c block of cells.
+ */
+const CAGE_COUNTS = [2, 3, 4, 6, 8];
 function syncRepsSelect() {
-  const sel = $('#asmReps'), has = !!state.asm?.unit;
-  let opt = sel.querySelector('option[value="0"]');
-  if (has && !opt) { opt = document.createElement('option'); opt.value = '0'; sel.prepend(opt); }
-  if (opt) { opt.textContent = has ? (state.asm.unit.label || 'Demo unit') : ''; opt.hidden = !has; }
-  if (state.asm) sel.value = String(state.asm.reps);
+  const sel = $('#asmReps'), a = state.asm, has = !!a?.unit, adv = !document.body.classList.contains('simple');
+  sel.querySelectorAll('option[data-extra]').forEach(o => o.remove());
+  const opt = (value, text, before = null) => { const o = document.createElement('option'); o.value = value; o.textContent = text; o.dataset.extra = '1'; sel.insertBefore(o, before); return o; };
+  const first = sel.querySelector('option[value="1"]');
+  if (has) {
+    opt('0', unitLabel(a.unit), first);
+    if (adv) for (const n of CAGE_COUNTS) opt('u' + n, unitLabel(a.unit, n), first);
+  }
+  if (adv) opt('grid', 'Cells a × b × c…');
+  const v = !a ? '1' : a.reps === 0 && has ? (a.cages > 1 ? 'u' + a.cages : '0') : a.grid ? 'grid' : String(a.reps || 1);
+  if (!sel.querySelector(`option[value="${v}"]`)) opt(v, a.reps === 0 ? unitLabel(a.unit, a.cages) : sizeLabel(a, net(a.net))); // a choice made in Advanced, shown in Simple
+  sel.value = v;
+  const g = $('#asmGrid'), on = adv && !!a?.grid && a.reps !== 0;
+  g.hidden = !on;
+  if (on) { const d3 = net(a.net).dim === 3; g.querySelectorAll('input').forEach((inp, i) => { inp.value = a.grid[i] || 1; inp.hidden = i === 2 && !d3; }); g.querySelectorAll('.gx')[1].hidden = !d3; }
 }
 
 // Each block of an imported framework: its molecule exactly as computed, connection points at the
@@ -1431,8 +1446,8 @@ function assemble(netKey, mode, specs, crystalScale = null) {
   // every CIF builds on the net 'cif', so a rebuild is the same model only if it is the same CIF
   const same = prev && prev.net === netKey && (netKey !== 'cif' || prev.cifFile === state.asm.cifFile);
   if (prev?.fuse) state.asm.fuse = prev.fuse; // the Simplify prints choice stays
-  if (same && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) state.asm.reps = 0; } // same net rebuilt: keep the demo unit
-  if (same && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; } // same model rebuilt: keep the user's edits
+  if (same && prev.unit) { state.asm.unit = prev.unit; if (prev.reps === 0) { state.asm.reps = 0; if (prev.cages > 1) state.asm.cages = prev.cages; } } // same net rebuilt: keep the demo unit
+  if (same && !!prev.linker === !!linker && prev.edits) { state.asm.edits = prev.edits; state.asm.reps = prev.reps; if (prev.cages) state.asm.cages = prev.cages; if (prev.grid) state.asm.grid = prev.grid; } // same model rebuilt: keep the user's edits
   else undoStack = [];
   syncRepsSelect();
   state.preview = null;
@@ -1618,12 +1633,18 @@ function edgeLinker(a, an, patch, n) {
   const [pa, pb, ia, ib] = patch.edges[n];
   return fitClass(a.fit, patch.verts[ia].type, patch.verts[ib].type, v3.len(v3.sub(pb, pa)))?.id ?? a.linker;
 }
+/** The model's blocks for its Size: n × n × n cells, a × b × c cells (grid), or n copies of the demo's cage. */
+const patchOf = (an, a) => buildPatch(an, a.reps || 1, a.edits, a.reps === 0 ? a.unit : null, { cages: a.reps === 0 ? a.cages || 1 : 1, grid: a.reps !== 0 ? a.grid : null });
+/** '2 cubic cages' from 'one cubic cage'. */
+const unitLabel = (unit, n = 1) => { const l = unit?.label || 'demo unit'; return n > 1 ? (/^one /.test(l) ? `${n} ${l.slice(4)}s` : `${n} × ${l}`) : l; };
+const sizeLabel = (a, an) => (a.reps === 0 && a.unit ? unitLabel(a.unit, a.cages || 1)
+  : a.grid ? `${an.dim === 3 ? a.grid.join('×') : a.grid.slice(0, 2).join('×')} cells` : an.dim === 3 ? `${a.reps || 1}×${a.reps || 1}×${a.reps || 1} cells` : `${a.reps || 1}×${a.reps || 1} cells`);
 function printList(separate = false) {
   const a = state.asm;
   if (!a) return null;
   if (!separate && fusePlanNow) return fusePlanNow.list;
   const an = net(a.net);
-  const patch = buildPatch(an, a.reps || 1, a.edits, a.reps === 0 ? a.unit : null);
+  const patch = patchOf(an, a);
   const st = an.dim === 2 && a.stack ? a.stack : null;
   const layers = st ? st.layers : 1, nP = st ? st.parities.length : 1;
   const part = id => state.parts.find(p => p.id === id);
@@ -1641,12 +1662,11 @@ function printList(separate = false) {
     if (a.linker) patch.edges.forEach(([pa, pb], n) => { const id = edgeLinker(a, an, patch, n); add((st && st.linkVar[`${id}@${dirKey(v3.norm(v3.sub(pb, pa)))}|${par}`]) || id, 'S'); });
   }
   const list = [...rows.values()].sort((x, y) => (x.part.spec.kind === 'linker') - (y.part.spec.kind === 'linker') || x.part.spec.name.localeCompare(y.part.spec.name) || x.pol.localeCompare(y.pol) || x.mirror - y.mirror);
-  const reps = a.reps || 1;
   return {
     rows: list,
     prints: list.reduce((n, r) => n + r.count, 0),
     magnets: list.reduce((n, r) => n + r.count * r.magnets, 0),
-    scope: `${a.reps === 0 && a.unit ? (a.unit.label || 'demo unit') : an.dim === 3 ? `${reps}×${reps}×${reps} cells` : `${reps}×${reps} cells`}${st ? `, ${layers} layer${layers === 1 ? '' : 's'}` : ''}${editCount() ? ', with your edits' : ''}`,
+    scope: `${sizeLabel(a, an)}${st ? `, ${layers} layer${layers === 1 ? '' : 's'}` : ''}${editCount() ? ', with your edits' : ''}`,
   };
 }
 /** A print-list row's name: the part, and whether this many are its mirror image. */
@@ -1728,7 +1748,7 @@ function showAssembly() {
     const p = part(id); if (!p) return nodeLook[label];
     return (variantLook[id] ??= { ...nodeLook[label], partId: id, stacked: !!p.spec.stack, model: modelLook(p.spec), ...exactLook(p) });
   };
-  const patch = buildPatch(an, a.reps || 1, a.edits, a.reps === 0 ? a.unit : null);
+  const patch = patchOf(an, a);
   if (!Object.keys(nodeLook).length) { viewer.clear(); setWarnings(['Nothing to show — rebuild the model.']); return; }
   const linkLen = lp ? reach(lp.spec.arms[0]) + reach(lp.spec.arms[1]) : 0;
   // a crystal net is in Å, scaled as a whole; a library net has unit edges, scaled by the arm lengths
@@ -1795,9 +1815,20 @@ $('#asmLook').addEventListener('click', e => {
   state.asmLook = b.dataset.l; save(); refreshView();
 });
 $('#asmReps').addEventListener('change', e => {
-  if (!state.asm) return;
-  if (editCount()) { pushUndo(); state.asm.edits = null; } // the edits belong to the old patch
-  state.asm.reps = +e.target.value; save(); refreshView();
+  const a = state.asm; if (!a) return;
+  if (editCount()) { pushUndo(); a.edits = null; } // the edits belong to the old patch
+  const v = e.target.value;
+  delete a.cages; delete a.grid;
+  if (v === 'grid') { const n = Math.max(2, a.reps || 2); a.grid = [n, n, n]; a.reps = 1; } // start from the size shown, then change a, b, c
+  else if (v[0] === 'u') { a.reps = 0; a.cages = +v.slice(1); }
+  else a.reps = +v;
+  syncRepsSelect(); save(); refreshView();
+});
+$('#asmGrid').addEventListener('change', () => {
+  const a = state.asm; if (!a?.grid) return;
+  if (editCount()) { pushUndo(); a.edits = null; }
+  a.grid = [...$('#asmGrid').querySelectorAll('input')].map(inp => Math.max(1, Math.min(6, Math.round(+inp.value) || 1)));
+  syncRepsSelect(); save(); refreshView();
 });
 
 
@@ -2340,11 +2371,11 @@ function restyleFlange(key, flanged) {
 }
 /** Rebuild the parts after a style change, keeping the view, the camera and the model size. */
 function rebuildFromStyle(key) {
-  const view = state.view, reps = state.asm?.reps;
+  const view = state.view, reps = state.asm?.reps, cages = state.asm?.cages, grid = state.asm?.grid;
   keepView = true;
   try {
     buildModel(); // new parts and assembly
-    if (state.asm && reps != null) { state.asm.reps = reps; syncRepsSelect(); }
+    if (state.asm && reps != null) { state.asm.reps = reps; state.asm.cages = cages; state.asm.grid = grid; syncRepsSelect(); }
     state.view = view;
     if (view === 'block' && state.asm) state.selected = key === 'edge' ? state.asm.linker : state.asm.nodes[key.slice(2)];
     save(); renderParts(); refreshView();
@@ -2797,6 +2828,7 @@ function applyUi() {
   if (!movies) { labelPicking = false; viewer.onBlockPick = null; }
   applyMovieLabels();
   document.body.classList.toggle('simple', simple);
+  syncRepsSelect();
   $$('#uiMode button').forEach(b => { const on = b.dataset.u === (simple ? 'simple' : 'advanced'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (simple) { state.editing = false; viewer.onPick = null; $('#editBar').hidden = true; $('#stylePanel').hidden = true; }
 }

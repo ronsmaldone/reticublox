@@ -233,7 +233,14 @@ A package lists blocks by name, so it stays small and readable. A molecular-mode
   "unit": { "centre": [0.5, 0.5, 0.5], "radius": 0.886, "label": "one cubic cage" } }
 ```
 
-`unit` picks the nodes within `radius` (in net edge lengths) of `centre` (fractional coordinates of the net's cell).
+`unit` picks the nodes within `radius` (in net edge lengths) of `centre` (fractional coordinates of the net's cell), or lists them as `keys`. A package can also give `"cages": 4` (that many copies of the unit) or, instead of a unit, `"grid": [3, 2, 1]` (a × b × c cells).
+
+### Size of the assembled model
+The **Size** menu above the 3D view picks how much of the framework to show and print: the demo's own cage or pore, or 1–4 cells (n × n × n). In the **Advanced** tab it also offers:
+- **2, 3, 4, 6 or 8 cages** (or pores, channels…): copies of the demo's unit placed where the net repeats, grown side by side as compactly as possible (2 pcu cages share a face, 4 make a 2 × 2 square, 8 a 2 × 2 × 2 cube). A copy that shares nodes with the ones before it comes first, so channels sit side by side rather than end to end; units that share no nodes (CD-MOF-1's cubes) are joined through their links.
+- **Cells a × b × c…**: any block of cells, 1–6 along each axis (a × b for a layer), for example 3 × 1 × 1 for a row.
+
+Changing the size clears block edits (✎ Edit blocks), which belong to the old size.
 
 ## Block styles (generic blocks)
 Each generic card in **Build from scratch** has a **Style** choice:

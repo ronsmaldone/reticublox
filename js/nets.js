@@ -474,8 +474,77 @@ function polar(deg) { const r = deg * Math.PI / 180; return clean([Math.cos(r), 
  * cell boundary and dangling nodes pruned. `edits` ({ add, del, cut }: added node keys, removed node
  * keys, removed linker keys) are the user's changes on top. Keys are 'a,b,c,i' (cell offset + vertex).
  */
-export function buildPatch(an, reps, edits = null, unit = null) {
-  return patchFromKeys(an, unit ? (unit.keys || unitKeys(an, unit)) : baseKeys(an, reps), edits);
+export function buildPatch(an, reps, edits = null, unit = null, { cages = 1, grid = null } = {}) {
+  return patchFromKeys(an, unit ? cageKeys(an, unit, cages) : baseKeys(an, grid || reps), edits);
+}
+/**
+ * The pure translations of the net within one cell (fractional): [0,0,0] plus any centring vectors
+ * (e.g. the face centres of an fcc cell), found as shifts that take every vertex onto one of its type.
+ */
+/** Fractional coordinates of every vertex (crystal nets only keep cartesian ones), cached on the net. */
+function vertFracs(an) {
+  if (an._fracs) return an._fracs;
+  const [a, b, c] = an.cell, det = v3.dot(a, v3.cross(b, c));
+  const inv = [v3.cross(b, c), v3.cross(c, a), v3.cross(a, b)].map(r => v3.mul(r, 1 / det)); // rows: reciprocal vectors
+  return (an._fracs = an.cart.map(p => inv.map(r => v3.dot(r, p))));
+}
+function cellTranslations(an) {
+  const F = vertFracs(an), V = an.net.verts.map((v, i) => ({ t: v.t, f: F[i] }));
+  const frac = x => x - Math.floor(x + 1e-6), near = x => Math.abs(x - Math.round(x)) < 1e-3;
+  const out = [[0, 0, 0]];
+  for (const w of V) {
+    const t = [0, 1, 2].map(c => frac(w.f[c] - V[0].f[c]));
+    if (t.every(x => x < 1e-3) || out.some(u => u.every((x, c) => near(x - t[c])))) continue;
+    if (an.dim === 2 && !near(t[2])) continue;
+    if (V.every(v => V.some(u => u.t === v.t && [0, 1, 2].every(c => near(v.f[c] + t[c] - u.f[c]))))) out.push(t);
+  }
+  return out;
+}
+/** A node key moved by the translation t (fractional), or null if no node lands there. */
+function shiftKey(an, k, t) {
+  const [a, b, c, i] = k.split(',').map(Number), V = an.net.verts, F = vertFracs(an);
+  const f = [0, 1, 2].map(x => F[i][x] + [a, b, c][x] + t[x]);
+  for (let j = 0; j < V.length; j++) {
+    if (V[j].t !== V[i].t) continue;
+    const o = [0, 1, 2].map(x => f[x] - F[j][x]);
+    if (o.every(x => Math.abs(x - Math.round(x)) < 1e-3)) return pkey(...o.map(Math.round), j);
+  }
+  return null;
+}
+/**
+ * n copies of a cage or unit, placed where the net repeats (cell and centring translations), each
+ * touching the ones before it (sharing nodes or joined by a link) and grown as compactly as possible:
+ * 2 cages side by side, 4 in a square, 8 in a cube for pcu.
+ */
+export function cageKeys(an, unit, n = 1) {
+  const base = unit.keys || unitKeys(an, unit);
+  if (n <= 1) return base;
+  const R = [-3, -2, -1, 0, 1, 2, 3], Rz = an.dim === 2 ? [0] : R, cands = [];
+  for (const tau of cellTranslations(an)) for (const a of R) for (const b of R) for (const c of Rz) {
+    const t = [a + tau[0], b + tau[1], c + tau[2]];
+    if (t.every(x => Math.abs(x) < 1e-6)) continue;
+    cands.push({ t, v: frac2cart(an.cell, t) });
+  }
+  const keys = new Set(base), chosen = [[0, 0, 0]], used = new Set();
+  while (chosen.length < n) {
+    const g = [0, 1, 2].map(c => chosen.reduce((s, v) => s + v[c], 0) / chosen.length);
+    const order = cands.filter((_, i) => !used.has(i)).map(x => ({ x, d: Math.round(v3.len(v3.sub(x.v, g)) * 1000) }))
+      .sort((p, q) => p.d - q.d || Math.abs(p.x.t[2]) - Math.abs(q.x.t[2]) || Math.abs(p.x.t[1]) - Math.abs(q.x.t[1])
+        || (p.x.t[0] < 0) - (q.x.t[0] < 0) || (p.x.t[1] < 0) - (q.x.t[1] < 0) || (p.x.t[2] < 0) - (q.x.t[2] < 0));
+    // a copy that shares nodes with the cages so far (a side-by-side cage or channel with a common wall)
+    // comes first; one only joined to them by links (e.g. a channel made longer) only if there is none
+    let pick = null, linked = null;
+    for (const { x } of order) {
+      const moved = base.map(k => shiftKey(an, k, x.t));
+      if (moved.includes(null)) { used.add(cands.indexOf(x)); continue; }
+      if (moved.some(k => keys.has(k))) { pick = { x, moved }; break; }
+      if (!linked && moved.some(k => nbrKeysOf(an, k).some(m => keys.has(m)))) linked = { x, moved };
+    }
+    pick ||= linked;
+    if (!pick) break; // nothing more touches: fewer than n
+    pick.moved.forEach(k => keys.add(k)); chosen.push(pick.x.v); used.add(cands.indexOf(pick.x));
+  }
+  return [...keys];
 }
 /**
  * The nodes of one cage or unit: every vertex within `radius` (edge lengths) of `centre`
@@ -493,8 +562,8 @@ const pkey = (a, b, c, i) => `${a},${b},${c},${i}`;
 const nbrKeysOf = (an, k) => { const [a, b, c, i] = k.split(',').map(Number); return an.nbrs[i].map(n => pkey(a + n.off[0], b + n.off[1], c + n.off[2], n.j)); };
 /** Link key of two node keys (order-free). */
 export const linkKey = (k1, k2) => (k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`);
-function baseKeys(an, reps) {
-  const R = an.dim === 2 ? [reps, reps, 1] : [reps, reps, reps];
+function baseKeys(an, reps) { // reps: n (n × n × n cells) or [a, b, c]
+  const R = Array.isArray(reps) ? (an.dim === 2 ? [reps[0], reps[1], 1] : reps) : an.dim === 2 ? [reps, reps, 1] : [reps, reps, reps];
   const nbrKeys = k => nbrKeysOf(an, k);
   // core: the requested block of unit cells
   const verts = new Set();
